@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from app.core.ws_manager import ws_manager
@@ -84,7 +85,24 @@ class MessageService:
                 detail="Cannot send message to a blocked user.",
             )
 
-        # 5. Idempotency Check: check if client_message_id already exists in this conversation
+        # 5. Acquire exclusive conversation row lock as the serialization point
+        dialect_name = db.get_bind().dialect.name if db.get_bind() else "mssql"
+        conv_query = db.query(Conversation).filter(Conversation.id == conversation_id)
+        if dialect_name == "mssql":
+            conv_query = conv_query.with_hint(
+                Conversation, "WITH (UPDLOCK, HOLDLOCK, ROWLOCK)", dialect_name="mssql"
+            )
+        else:
+            conv_query = conv_query.with_for_update()
+
+        conv = conv_query.first()
+        if not conv:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Conversation not found.",
+            )
+
+        # 6. Idempotency Check: check if client_message_id already exists under lock
         existing_msg = (
             db.query(Message)
             .filter(
@@ -98,7 +116,7 @@ class MessageService:
 
         now = datetime.now(timezone.utc)
 
-        # 6. Allocate server sequence atomically for this conversation
+        # 7. Allocate server sequence atomically while conversation is locked
         max_seq = (
             db.query(func.coalesce(func.max(Message.sequence), 0))
             .filter(Message.conversation_id == conversation_id)
@@ -126,10 +144,8 @@ class MessageService:
         db.add(new_message)
 
         # Update conversation activity timestamp
-        conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
-        if conv:
-            conv.last_activity_at = now
-            conv.updated_at = now
+        conv.last_activity_at = now
+        conv.updated_at = now
 
         # Increment recipient unread count and un-delete if soft-deleted
         recipient_part.unread_count += 1
@@ -141,8 +157,26 @@ class MessageService:
             sender_part.is_deleted = False
             sender_part.deleted_at = None
 
-        db.commit()
-        db.refresh(new_message)
+        try:
+            db.commit()
+            db.refresh(new_message)
+        except IntegrityError:
+            db.rollback()
+            # If concurrent duplicate client_message_id occurred, return existing message
+            existing_msg = (
+                db.query(Message)
+                .filter(
+                    Message.conversation_id == conversation_id,
+                    Message.client_message_id == message_in.client_message_id,
+                )
+                .first()
+            )
+            if existing_msg:
+                return MessageResponse.model_validate(existing_msg)
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Concurrent sequence conflict. Please retry.",
+            ) from None
 
         # 7. Realtime WebSocket Broadcast
         msg_payload = {

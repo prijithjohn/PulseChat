@@ -85,5 +85,10 @@ class Message(Base):
             "client_message_id",
             name="uq_conversation_client_message",
         ),
+        UniqueConstraint(
+            "conversation_id",
+            "sequence",
+            name="uq_conversation_sequence",
+        ),
         Index("ix_messages_conv_seq", "conversation_id", "sequence"),
     )
