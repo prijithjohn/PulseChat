@@ -1,0 +1,326 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../../../../core/theme/app_theme.dart';
+import '../providers/auth_provider.dart';
+
+class PasswordCreationScreen extends ConsumerStatefulWidget {
+  final Map<String, dynamic> registrationData;
+
+  const PasswordCreationScreen({super.key, required this.registrationData});
+
+  @override
+  ConsumerState<PasswordCreationScreen> createState() =>
+      _PasswordCreationScreenState();
+}
+
+class _PasswordCreationScreenState
+    extends ConsumerState<PasswordCreationScreen> {
+  final _passwordController = TextEditingController();
+  final _confirmController = TextEditingController();
+  bool _obscurePassword = true;
+  bool _obscureConfirm = true;
+
+  bool _hasMinLength = false;
+  bool _hasUpper = false;
+  bool _hasLower = false;
+  bool _hasDigitOrSpecial = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _passwordController.addListener(_evaluatePassword);
+  }
+
+  @override
+  void dispose() {
+    _passwordController.dispose();
+    _confirmController.dispose();
+    super.dispose();
+  }
+
+  void _evaluatePassword() {
+    final val = _passwordController.text;
+    setState(() {
+      _hasMinLength = val.length >= 8;
+      _hasUpper = RegExp(r'[A-Z]').hasMatch(val);
+      _hasLower = RegExp(r'[a-z]').hasMatch(val);
+      _hasDigitOrSpecial = RegExp(r'[\d!@#\$%^&*(),.?":{}|<>]').hasMatch(val);
+    });
+  }
+
+  double get _strengthScore {
+    int count = 0;
+    if (_hasMinLength) count++;
+    if (_hasUpper) count++;
+    if (_hasLower) count++;
+    if (_hasDigitOrSpecial) count++;
+    return count / 4.0;
+  }
+
+  String get _strengthLabel {
+    if (_strengthScore >= 1.0) return 'Strong (Enterprise Grade)';
+    if (_strengthScore >= 0.75) return 'Good';
+    if (_strengthScore >= 0.5) return 'Moderate';
+    return 'Weak';
+  }
+
+  Color get _strengthColor {
+    if (_strengthScore >= 1.0) return AppColors.tertiaryFixedDim;
+    if (_strengthScore >= 0.75) return AppColors.secondary;
+    if (_strengthScore >= 0.5) return Colors.orange;
+    return AppColors.error;
+  }
+
+  Future<void> _submitRegistration() async {
+    final password = _passwordController.text;
+    final confirm = _confirmController.text;
+
+    if (_strengthScore < 0.5) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please choose a stronger password (at least 8 characters).',
+          ),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    if (password != confirm) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Passwords do not match.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+      return;
+    }
+
+    final name = widget.registrationData['name'] as String;
+    final email = widget.registrationData['email'] as String;
+    final phone = widget.registrationData['phone'] as String;
+
+    final res = await ref
+        .read(authNotifierProvider.notifier)
+        .register(name: name, email: email, phone: phone, password: password);
+
+    if (!mounted) return;
+
+    if (res != null) {
+      // Navigate to OTP Verification Screen (Step 3 of 3)
+      context.push(
+        '/verify-otp',
+        extra: {'email': email, 'purpose': 'registration'},
+      );
+    } else {
+      final error = ref.read(authNotifierProvider).errorMessage;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(error ?? 'Registration failed. Please try again.'),
+          backgroundColor: AppColors.error,
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final authState = ref.watch(authNotifierProvider);
+
+    return Scaffold(
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_rounded),
+          onPressed: () => context.pop(),
+        ),
+        title: Text(
+          'STEP 2 OF 3',
+          style: Theme.of(context).textTheme.labelSmall?.copyWith(
+            color: AppColors.secondary,
+            fontWeight: FontWeight.bold,
+            letterSpacing: 1.2,
+          ),
+        ),
+        centerTitle: true,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Secure your vault',
+                style: Theme.of(context).textTheme.headlineMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'Create an ultra-resilient master passphrase used for high-trust logins.',
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: AppColors.onSurfaceVariant),
+              ),
+              const SizedBox(height: 24),
+              Text(
+                'Master Password',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              const SizedBox(height: 6),
+              TextFormField(
+                key: const Key('create_pass_input'),
+                controller: _passwordController,
+                obscureText: _obscurePassword,
+                decoration: InputDecoration(
+                  hintText: 'Enter secure password',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscurePassword
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscurePassword = !_obscurePassword),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Complexity Assessment',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  Text(
+                    _strengthLabel,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: _strengthColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: _strengthScore,
+                  minHeight: 6,
+                  backgroundColor: AppColors.surfaceContainerHigh,
+                  color: _strengthColor,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Confirm Password',
+                style: Theme.of(context).textTheme.labelMedium,
+              ),
+              const SizedBox(height: 6),
+              TextFormField(
+                key: const Key('create_pass_confirm_input'),
+                controller: _confirmController,
+                obscureText: _obscureConfirm,
+                decoration: InputDecoration(
+                  hintText: 'Re-enter password',
+                  prefixIcon: const Icon(Icons.lock_outline_rounded),
+                  suffixIcon: IconButton(
+                    icon: Icon(
+                      _obscureConfirm
+                          ? Icons.visibility_outlined
+                          : Icons.visibility_off_outlined,
+                    ),
+                    onPressed: () =>
+                        setState(() => _obscureConfirm = !_obscureConfirm),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 24),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppColors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'PASSPHRASE CHECKLIST',
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        letterSpacing: 1.0,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    _buildCheckItem(
+                      'At least 8 characters long',
+                      _hasMinLength,
+                    ),
+                    const SizedBox(height: 6),
+                    _buildCheckItem(
+                      'Uppercase and lowercase letters',
+                      _hasUpper && _hasLower,
+                    ),
+                    const SizedBox(height: 6),
+                    _buildCheckItem(
+                      'Number or special symbol',
+                      _hasDigitOrSpecial,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 32),
+              ElevatedButton(
+                key: const Key('create_pass_submit_btn'),
+                onPressed: authState.isLoading ? null : _submitRegistration,
+                child: authState.isLoading
+                    ? const SizedBox(
+                        height: 20,
+                        width: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      )
+                    : const Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text('Create Account & Verify Email'),
+                          SizedBox(width: 8),
+                          Icon(Icons.arrow_forward_rounded, size: 18),
+                        ],
+                      ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCheckItem(String text, bool isMet) {
+    return Row(
+      children: [
+        Icon(
+          isMet
+              ? Icons.check_circle_rounded
+              : Icons.radio_button_unchecked_rounded,
+          color: isMet ? AppColors.tertiaryFixedDim : AppColors.outline,
+          size: 18,
+        ),
+        const SizedBox(width: 8),
+        Text(
+          text,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: isMet ? AppColors.onSurface : AppColors.onSurfaceVariant,
+          ),
+        ),
+      ],
+    );
+  }
+}

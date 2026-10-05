@@ -1,0 +1,33 @@
+from app.schemas.auth import (
+    ChangePasswordRequest,
+    ForgotPasswordRequest,
+    LoginRequest,
+    MessageResponse,
+    OTPResendRequest,
+    OTPResponse,
+    OTPVerificationRequest,
+    OTPVerifyResponse,
+    RefreshTokenRequest,
+    RefreshTokenResponse,
+    ResetPasswordRequest,
+    TokenResponse,
+    UserCreate,
+    UserResponse,
+)
+
+__all__ = [
+    "ChangePasswordRequest",
+    "ForgotPasswordRequest",
+    "LoginRequest",
+    "MessageResponse",
+    "OTPResendRequest",
+    "OTPResponse",
+    "OTPVerificationRequest",
+    "OTPVerifyResponse",
+    "RefreshTokenRequest",
+    "RefreshTokenResponse",
+    "ResetPasswordRequest",
+    "TokenResponse",
+    "UserCreate",
+    "UserResponse",
+]
