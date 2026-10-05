@@ -1,6 +1,8 @@
 import 'package:dio/dio.dart';
 
 import '../config/api_config.dart';
+import '../storage/token_storage.dart';
+import 'auth_interceptor.dart';
 
 /// Singleton Dio HTTP client configured for the PulseChat backend.
 ///
@@ -9,6 +11,13 @@ class ApiClient {
   ApiClient._();
 
   static Dio? _instance;
+  static TokenStorage? _tokenStorage;
+  static void Function()? onAuthFailed;
+
+  static TokenStorage get tokenStorage {
+    _tokenStorage ??= TokenStorage();
+    return _tokenStorage!;
+  }
 
   static Dio get instance {
     _instance ??= _createDio();
@@ -16,7 +25,7 @@ class ApiClient {
   }
 
   static Dio _createDio() {
-    return Dio(
+    final dio = Dio(
       BaseOptions(
         baseUrl: ApiConfig.baseUrl,
         connectTimeout: const Duration(seconds: 10),
@@ -24,6 +33,16 @@ class ApiClient {
         headers: {'Content-Type': 'application/json'},
       ),
     );
+
+    dio.interceptors.add(
+      AuthInterceptor(
+        tokenStorage: tokenStorage,
+        dio: dio,
+        onAuthenticationFailed: () => onAuthFailed?.call(),
+      ),
+    );
+
+    return dio;
   }
 
   /// Call [GET /health] and return true when the backend responds with status ok.

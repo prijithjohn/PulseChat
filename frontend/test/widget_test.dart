@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:pulsechat/main.dart';
 
 void main() {
-  testWidgets('PulseChat Foundation renders correctly', (
+  testWidgets('PulseChatApp launches and displays Welcome screen', (
     WidgetTester tester,
   ) async {
     await tester.pumpWidget(const ProviderScope(child: PulseChatApp()));
+    await tester.pumpAndSettle();
 
-    // Verify that our foundation text is found.
-    expect(find.text('PulseChat Foundation'), findsOneWidget);
+    // Verify that the welcome screen branding is rendered.
+    expect(find.text('PulseChat'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
   });
 }

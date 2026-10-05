@@ -8,3 +8,7 @@ pyodbc
 pytest
 httpx
 ruff
+argon2-cffi
+pyjwt
+cryptography
+email-validator
