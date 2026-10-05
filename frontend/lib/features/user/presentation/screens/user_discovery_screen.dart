@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:go_router/go_router.dart';
+
 import '../../../../core/theme/app_theme.dart';
+import '../../../conversation/presentation/providers/conversation_provider.dart';
 import '../../domain/models/user_search_result.dart';
 import '../providers/user_provider.dart';
 
@@ -33,9 +36,7 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
     final discoveryState = ref.watch(discoveryNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Discover People'),
-      ),
+      appBar: AppBar(title: const Text('Discover People')),
       body: Column(
         children: [
           // Search Mode Toggle Tabs
@@ -105,67 +106,67 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
             child: discoveryState.isLoading
                 ? const Center(child: CircularProgressIndicator())
                 : discoveryState.error != null
-                    ? Center(
-                        child: Text(
-                          'Error: ${discoveryState.error}',
-                          style: const TextStyle(color: AppTheme.error),
+                ? Center(
+                    child: Text(
+                      'Error: ${discoveryState.error}',
+                      style: const TextStyle(color: AppTheme.error),
+                    ),
+                  )
+                : discoveryState.query.isEmpty
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.person_search,
+                          size: 64,
+                          color: AppTheme.outlineVariant,
                         ),
-                      )
-                    : discoveryState.query.isEmpty
-                        ? const Center(
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  Icons.person_search,
-                                  size: 64,
-                                  color: AppTheme.outlineVariant,
-                                ),
-                                SizedBox(height: 12),
-                                Text(
-                                  'Search for people by phone or name',
-                                  style: TextStyle(
-                                    color: AppTheme.onSurfaceVariant,
-                                    fontSize: 15,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          )
-                        : discoveryState.results.isEmpty
-                            ? const Center(
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.search_off,
-                                      size: 56,
-                                      color: AppTheme.outlineVariant,
-                                    ),
-                                    SizedBox(height: 12),
-                                    Text(
-                                      'No matching users found',
-                                      style: TextStyle(
-                                        color: AppTheme.onSurfaceVariant,
-                                        fontSize: 15,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              )
-                            : ListView.separated(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
-                                  vertical: 8,
-                                ),
-                                itemCount: discoveryState.results.length,
-                                separatorBuilder: (context, index) =>
-                                    const SizedBox(height: 8),
-                                itemBuilder: (context, index) {
-                                  final user = discoveryState.results[index];
-                                  return _buildUserCard(user);
-                                },
-                              ),
+                        SizedBox(height: 12),
+                        Text(
+                          'Search for people by phone or name',
+                          style: TextStyle(
+                            color: AppTheme.onSurfaceVariant,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : discoveryState.results.isEmpty
+                ? const Center(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.search_off,
+                          size: 56,
+                          color: AppTheme.outlineVariant,
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'No matching users found',
+                          style: TextStyle(
+                            color: AppTheme.onSurfaceVariant,
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                : ListView.separated(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    itemCount: discoveryState.results.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 8),
+                    itemBuilder: (context, index) {
+                      final user = discoveryState.results[index];
+                      return _buildUserCard(user);
+                    },
+                  ),
           ),
         ],
       ),
@@ -181,8 +182,7 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: ListTile(
         leading: CircleAvatar(
-          backgroundColor:
-              isFellowUser ? AppTheme.outline : AppTheme.primary,
+          backgroundColor: isFellowUser ? AppTheme.outline : AppTheme.primary,
           child: Text(
             user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
             style: const TextStyle(
@@ -227,10 +227,7 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 2),
-            Text(
-              user.phone,
-              style: const TextStyle(fontSize: 12),
-            ),
+            Text(user.phone, style: const TextStyle(fontSize: 12)),
             if (user.bio != null && user.bio!.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
@@ -245,25 +242,51 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
             ],
           ],
         ),
-        trailing: ElevatedButton(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: user.isBlocked
-                ? AppTheme.surfaceContainerHighest
-                : AppTheme.errorContainer,
-            foregroundColor:
-                user.isBlocked ? AppTheme.onSurface : AppTheme.error,
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            minimumSize: Size.zero,
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          ),
-          onPressed: () {
-            ref.read(discoveryNotifierProvider.notifier).toggleBlock(user);
-          },
-          child: Text(
-            user.isBlocked ? 'Unblock' : 'Block',
-            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold),
-          ),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (!user.isBlocked && user.isActive)
+              IconButton(
+                icon: const Icon(Icons.chat_bubble_outline, size: 20),
+                color: AppTheme.secondary,
+                tooltip: 'Start Conversation',
+                onPressed: () async {
+                  final conv = await ref
+                      .read(conversationListProvider.notifier)
+                      .createOrOpenConversation(targetUserId: user.id);
+                  if (context.mounted && conv != null) {
+                    context.push('/conversations/${conv.id}');
+                  }
+                },
+              ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: user.isBlocked
+                    ? AppTheme.surfaceContainerHighest
+                    : AppTheme.errorContainer,
+                foregroundColor: user.isBlocked
+                    ? AppTheme.onSurface
+                    : AppTheme.error,
+                elevation: 0,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 8,
+                ),
+                minimumSize: Size.zero,
+                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              onPressed: () {
+                ref.read(discoveryNotifierProvider.notifier).toggleBlock(user);
+              },
+              child: Text(
+                user.isBlocked ? 'Unblock' : 'Block',
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );

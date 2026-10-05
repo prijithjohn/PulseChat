@@ -1,7 +1,16 @@
 from fastapi import APIRouter
 
-from app.api.v1.endpoints import auth, users
+from app.api.v1.endpoints import auth, conversations, messages, users, ws
 
 api_router = APIRouter()
 api_router.include_router(auth.router, prefix="/auth", tags=["Authentication"])
 api_router.include_router(users.router, prefix="/users", tags=["Users & Accounts"])
+api_router.include_router(
+    conversations.router, prefix="/conversations", tags=["Conversations"]
+)
+api_router.include_router(
+    messages.router,
+    prefix="/conversations/{conversation_id}/messages",
+    tags=["Messages"],
+)
+api_router.include_router(ws.router, tags=["WebSocket"])

@@ -14,6 +14,21 @@ from app.schemas.auth import (
     UserCreate,
     UserResponse,
 )
+from app.schemas.conversation import (
+    ConversationCreate,
+    ConversationDetailResponse,
+    ConversationParticipantSummary,
+    ConversationSummaryResponse,
+)
+from app.schemas.message import (
+    MessageCreate,
+    MessageListResponse,
+    MessageReadRequest,
+    MessageReadResponse,
+)
+from app.schemas.message import (
+    MessageResponse as ChatMessageResponse,
+)
 from app.schemas.user import (
     BlockCreate,
     BlockedUserResponse,
@@ -30,9 +45,18 @@ __all__ = [
     "BlockStatusResponse",
     "BlockedUserResponse",
     "ChangePasswordRequest",
+    "ChatMessageResponse",
+    "ConversationCreate",
+    "ConversationDetailResponse",
+    "ConversationParticipantSummary",
+    "ConversationSummaryResponse",
     "DeactivateResponse",
     "ForgotPasswordRequest",
     "LoginRequest",
+    "MessageCreate",
+    "MessageListResponse",
+    "MessageReadRequest",
+    "MessageReadResponse",
     "MessageResponse",
     "OTPResendRequest",
     "OTPResponse",

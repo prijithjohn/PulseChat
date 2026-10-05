@@ -157,7 +157,9 @@ class HomeScreen extends ConsumerWidget {
                   color: AppColors.primary,
                 ),
                 title: const Text('Profile & Security Settings'),
-                subtitle: const Text('View permanent bindings, node health & deactivation'),
+                subtitle: const Text(
+                  'View permanent bindings, node health & deactivation',
+                ),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => context.push('/profile'),
               ),
@@ -182,10 +184,7 @@ class HomeScreen extends ConsumerWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(14),
                 ),
-                leading: const Icon(
-                  Icons.block,
-                  color: AppColors.error,
-                ),
+                leading: const Icon(Icons.block, color: AppColors.error),
                 title: const Text('Blocked Contacts'),
                 subtitle: const Text('Manage your blocked users list'),
                 trailing: const Icon(Icons.chevron_right_rounded),

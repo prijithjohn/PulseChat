@@ -82,10 +82,7 @@ class UserRepository {
   }) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/users/reactivate',
-      data: {
-        'phone': phone,
-        'password': password,
-      },
+      data: {'phone': phone, 'password': password},
     );
     final tokens = AuthTokens.fromJson(response.data!);
     await ApiClient.tokenStorage.saveTokens(

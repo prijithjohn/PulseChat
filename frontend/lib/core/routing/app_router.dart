@@ -13,7 +13,8 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/verified_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
-import '../../features/home/presentation/screens/home_screen.dart';
+import '../../features/conversation/presentation/screens/chat_screen.dart';
+import '../../features/conversation/presentation/screens/conversation_list_screen.dart';
 import '../../features/user/presentation/screens/blocked_users_screen.dart';
 import '../../features/user/presentation/screens/profile_screen.dart';
 import '../../features/user/presentation/screens/user_discovery_screen.dart';
@@ -115,7 +116,17 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/blocked-users',
         builder: (context, state) => const BlockedUsersScreen(),
       ),
-      GoRoute(path: '/', builder: (context, state) => const HomeScreen()),
+      GoRoute(
+        path: '/conversations/:id',
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return ChatScreen(conversationId: id);
+        },
+      ),
+      GoRoute(
+        path: '/',
+        builder: (context, state) => const ConversationListScreen(),
+      ),
     ],
   );
 });

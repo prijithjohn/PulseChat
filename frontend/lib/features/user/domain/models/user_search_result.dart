@@ -37,9 +37,7 @@ class UserSearchResult {
     };
   }
 
-  UserSearchResult copyWith({
-    bool? isBlocked,
-  }) {
+  UserSearchResult copyWith({bool? isBlocked}) {
     return UserSearchResult(
       id: id,
       name: name,
