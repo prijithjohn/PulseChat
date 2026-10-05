@@ -20,6 +20,7 @@ class User(Base):
     phone: Mapped[str] = mapped_column(
         String(20), unique=True, index=True, nullable=False
     )
+    bio: Mapped[str | None] = mapped_column(String(255), nullable=True)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     is_verified: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
@@ -40,4 +41,16 @@ class User(Base):
     )
     otp_records = relationship(
         "OTPRecord", back_populates="user", cascade="all, delete-orphan"
+    )
+    blocked_users = relationship(
+        "UserBlock",
+        foreign_keys="UserBlock.blocker_id",
+        back_populates="blocker",
+        cascade="all, delete-orphan",
+    )
+    blocked_by = relationship(
+        "UserBlock",
+        foreign_keys="UserBlock.blocked_id",
+        back_populates="blocked",
+        cascade="all, delete-orphan",
     )

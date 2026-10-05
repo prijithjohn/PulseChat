@@ -14,9 +14,23 @@ from app.schemas.auth import (
     UserCreate,
     UserResponse,
 )
+from app.schemas.user import (
+    BlockCreate,
+    BlockedUserResponse,
+    BlockStatusResponse,
+    DeactivateResponse,
+    ReactivateRequest,
+    UserProfileResponse,
+    UserProfileUpdate,
+    UserSearchResult,
+)
 
 __all__ = [
+    "BlockCreate",
+    "BlockStatusResponse",
+    "BlockedUserResponse",
     "ChangePasswordRequest",
+    "DeactivateResponse",
     "ForgotPasswordRequest",
     "LoginRequest",
     "MessageResponse",
@@ -24,10 +38,14 @@ __all__ = [
     "OTPResponse",
     "OTPVerificationRequest",
     "OTPVerifyResponse",
+    "ReactivateRequest",
     "RefreshTokenRequest",
     "RefreshTokenResponse",
     "ResetPasswordRequest",
     "TokenResponse",
     "UserCreate",
+    "UserProfileResponse",
+    "UserProfileUpdate",
     "UserResponse",
+    "UserSearchResult",
 ]

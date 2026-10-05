@@ -79,6 +79,9 @@ def get_current_user(
     return user
 
 
+get_current_active_user = get_current_user
+
+
 def get_current_session_id(
     user_and_session: Annotated[
         tuple[User, str], Depends(get_current_user_and_session)
