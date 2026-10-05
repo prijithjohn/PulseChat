@@ -1,0 +1,89 @@
+import json
+import logging
+from typing import Any, Dict, List, Optional, Set
+from fastapi import WebSocket
+
+logger = logging.getLogger(__name__)
+
+
+class ConnectionManager:
+    """In-memory Realtime WebSocket Gateway & Presence Manager for PulseChat."""
+
+    def __init__(self):
+        # Maps user_id -> set of active WebSockets
+        self.active_connections: Dict[str, Set[WebSocket]] = {}
+        # Tracks active typing sessions: conversation_id -> set of user_ids
+        self.typing_users: Dict[str, Set[str]] = {}
+
+    async def connect(self, user_id: str, websocket: WebSocket) -> None:
+        """Register an authenticated WebSocket connection for a user."""
+        await websocket.accept()
+        if user_id not in self.active_connections:
+            self.active_connections[user_id] = set()
+        self.active_connections[user_id].add(websocket)
+        logger.info(f"WebSocket connected: user_id={user_id}. Total active sockets: {len(self.active_connections[user_id])}")
+
+    def disconnect(self, user_id: str, websocket: WebSocket) -> None:
+        """Unregister a WebSocket connection upon disconnect."""
+        if user_id in self.active_connections:
+            self.active_connections[user_id].discard(websocket)
+            if not self.active_connections[user_id]:
+                del self.active_connections[user_id]
+        
+        # Clear any typing state for this user across all conversations
+        for conv_id in list(self.typing_users.keys()):
+            self.typing_users[conv_id].discard(user_id)
+            if not self.typing_users[conv_id]:
+                del self.typing_users[conv_id]
+
+        logger.info(f"WebSocket disconnected: user_id={user_id}")
+
+    def is_online(self, user_id: str) -> bool:
+        """Check whether a user has at least one active WebSocket session."""
+        return user_id in self.active_connections and len(self.active_connections[user_id]) > 0
+
+    async def send_to_user(self, user_id: str, event_type: str, payload: Dict[str, Any]) -> None:
+        """Send a JSON event payload to all active WebSockets of a user."""
+        if user_id not in self.active_connections:
+            return
+
+        message_str = json.dumps({"type": event_type, "payload": payload})
+        dead_sockets = set()
+
+        for socket in list(self.active_connections[user_id]):
+            try:
+                await socket.send_text(message_str)
+            except Exception as e:
+                logger.warning(f"Failed to send to socket for user {user_id}: {e}")
+                dead_sockets.add(socket)
+
+        for socket in dead_sockets:
+            self.disconnect(user_id, socket)
+
+    async def broadcast_event(
+        self,
+        target_user_ids: List[str],
+        event_type: str,
+        payload: Dict[str, Any],
+        exclude_user_id: Optional[str] = None,
+    ) -> None:
+        """Broadcast an event to multiple users, optionally excluding the initiator."""
+        for uid in target_user_ids:
+            if exclude_user_id and uid == exclude_user_id:
+                continue
+            await self.send_to_user(uid, event_type, payload)
+
+    def set_typing(self, conversation_id: str, user_id: str, is_typing: bool) -> None:
+        """Update transient typing state in memory."""
+        if conversation_id not in self.typing_users:
+            self.typing_users[conversation_id] = set()
+        
+        if is_typing:
+            self.typing_users[conversation_id].add(user_id)
+        else:
+            self.typing_users[conversation_id].discard(user_id)
+            if not self.typing_users[conversation_id]:
+                del self.typing_users[conversation_id]
+
+
+ws_manager = ConnectionManager()

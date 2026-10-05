@@ -13,7 +13,7 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/verified_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
-import '../../features/conversation/presentation/screens/chat_placeholder_screen.dart';
+import '../../features/conversation/presentation/screens/chat_screen.dart';
 import '../../features/conversation/presentation/screens/conversation_list_screen.dart';
 import '../../features/user/presentation/screens/blocked_users_screen.dart';
 import '../../features/user/presentation/screens/profile_screen.dart';
@@ -120,7 +120,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/conversations/:id',
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
-          return ChatPlaceholderScreen(conversationId: id);
+          return ChatScreen(conversationId: id);
         },
       ),
       GoRoute(

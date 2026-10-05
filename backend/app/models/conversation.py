@@ -46,6 +46,12 @@ class Conversation(Base):
         cascade="all, delete-orphan",
         lazy="joined",
     )
+    messages = relationship(
+        "Message",
+        back_populates="conversation",
+        cascade="all, delete-orphan",
+        order_by="Message.sequence",
+    )
 
 
 class ConversationParticipant(Base):

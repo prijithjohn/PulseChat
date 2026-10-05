@@ -20,6 +20,13 @@ from app.schemas.conversation import (
     ConversationParticipantSummary,
     ConversationSummaryResponse,
 )
+from app.schemas.message import (
+    MessageCreate,
+    MessageListResponse,
+    MessageReadRequest,
+    MessageReadResponse,
+    MessageResponse as ChatMessageResponse,
+)
 from app.schemas.user import (
     BlockCreate,
     BlockedUserResponse,
