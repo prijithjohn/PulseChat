@@ -1,0 +1,136 @@
+name: PulseChat CI
+
+on:
+  push:
+    branches: [ main, develop, 'feature/**' ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  security-check:
+    name: Security & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Basic secret pattern check
+        run: |
+          echo "Scanning for accidental hardcoded production secrets..."
+          # Fail if obvious production secrets or private keys are committed
+          if grep -r -i -E --exclude-dir={.git,docs,venv,build} "BEGIN (RSA|EC|OPENSSH) PRIVATE KEY" .; then
+            echo "Private key pattern found in repository!"
+            exit 1
+          fi
+          echo "No forbidden private keys found."
+
+  backend-ci:
+    name: Backend CI (FastAPI, SQLAlchemy, SQL Server, Alembic)
+    runs-on: ubuntu-latest
+
+    services:
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_PID: "Developer"
+          SA_PASSWORD: "PulseChatPhase1!"
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -U sa -P 'PulseChatPhase1!' -Q 'SELECT 1' 2>/dev/null || /opt/mssql-tools/bin/sqlcmd -U sa -P 'PulseChatPhase1!' -Q 'SELECT 1' 2>/dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install system ODBC dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y unixodbc-dev
+          curl -sSL https://packages.microsoft.com/keys/microsoft.asc | sudo gpg --dearmor -o /usr/share/keyrings/microsoft-prod.gpg
+          echo "deb [arch=amd64,arm64,armhf signed-by=/usr/share/keyrings/microsoft-prod.gpg] https://packages.microsoft.com/ubuntu/$(lsb_release -rs)/prod $(lsb_release -cs) main" | sudo tee /etc/apt/sources.list.d/mssql-release.list
+          sudo apt-get update
+          sudo ACCEPT_EULA=Y apt-get install -y msodbcsql17 msodbcsql18
+
+      - name: Install Python dependencies
+        run: |
+          cd backend
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run code formatting check (ruff)
+        run: |
+          cd backend
+          ruff format --check .
+
+      - name: Run static analysis and lint (ruff)
+        run: |
+          cd backend
+          ruff check .
+
+      - name: Run backend unit tests (pytest)
+        run: |
+          cd backend
+          pytest -v
+
+      - name: Run Alembic migrations against SQL Server
+        env:
+          DATABASE_URL: "mssql+pyodbc://sa:PulseChatPhase1!@127.0.0.1:1433/master?driver=ODBC+Driver+18+for+SQL+Server&TrustServerCertificate=yes"
+        run: |
+          cd backend
+          alembic upgrade head
+          alembic current
+
+  flutter-ci:
+    name: Flutter CI (Format, Analyze, Test, Build APK)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Flutter dependencies
+        run: |
+          cd frontend
+          flutter pub get
+
+      - name: Flutter formatting check
+        run: |
+          cd frontend
+          dart format --set-exit-if-changed .
+
+      - name: Flutter analyze
+        run: |
+          cd frontend
+          flutter analyze
+
+      - name: Flutter unit/widget tests
+        run: |
+          cd frontend
+          flutter test
+
+      - name: Flutter debug APK build
+        run: |
+          cd frontend
+          flutter build apk --debug
