@@ -35,6 +35,28 @@ class AppColors {
 class AppTheme {
   AppTheme._();
 
+  // Color shorthand delegates — screens reference AppTheme.colorName directly.
+  static const Color primary = AppColors.primary;
+  static const Color primaryContainer = AppColors.primaryContainer;
+  static const Color secondary = AppColors.secondary;
+  static const Color secondaryContainer = AppColors.secondaryContainer;
+  static const Color tertiary = AppColors.tertiary;
+  static const Color surface = AppColors.surface;
+  static const Color surfaceContainerLowest = AppColors.surfaceContainerLowest;
+  static const Color surfaceContainerLow = AppColors.surfaceContainerLow;
+  static const Color surfaceContainer = AppColors.surfaceContainer;
+  static const Color surfaceContainerHigh = AppColors.surfaceContainerHigh;
+  static const Color surfaceContainerHighest = AppColors.surfaceContainerHighest;
+  static const Color onSurface = AppColors.onSurface;
+  static const Color onSurfaceVariant = AppColors.onSurfaceVariant;
+  static const Color onPrimary = AppColors.onPrimary;
+  static const Color onSecondary = AppColors.onSecondary;
+  static const Color outline = AppColors.outline;
+  static const Color outlineVariant = AppColors.outlineVariant;
+  static const Color error = AppColors.error;
+  static const Color errorContainer = AppColors.errorContainer;
+  static const Color onErrorContainer = AppColors.onErrorContainer;
+
   static ThemeData get lightTheme {
     final baseTextTheme = GoogleFonts.interTextTheme();
 

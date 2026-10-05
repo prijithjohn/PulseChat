@@ -329,7 +329,7 @@ class AuthService:
         user = db.query(User).filter(User.phone == normalized_phone).first()
 
         # Generic authentication failure to avoid account enumeration and timing attacks
-        if not user or not user.is_verified or not user.is_active:
+        if not user or not user.is_verified:
             # Dummy verify to mitigate timing attacks
             verify_password(
                 password,
@@ -345,6 +345,11 @@ class AuthService:
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid phone number or password.",
             )
+
+        # Reversible lifecycle: Reactivate account if currently inactive
+        if not user.is_active:
+            user.is_active = True
+            user.updated_at = now
 
         # Create session and multi-device tokens
         session_id = str(uuid.uuid4())
