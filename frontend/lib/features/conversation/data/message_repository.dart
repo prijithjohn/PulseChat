@@ -19,10 +19,7 @@ class MessageRepository {
   }) async {
     final response = await _dio.post<Map<String, dynamic>>(
       '/api/v1/conversations/$conversationId/messages',
-      data: {
-        'client_message_id': clientMessageId,
-        'body': body,
-      },
+      data: {'client_message_id': clientMessageId, 'body': body},
     );
     return MessageModel.fromJson(response.data!);
   }
@@ -59,10 +56,7 @@ class MessageRepository {
   }
 
   /// Mark all messages in conversation as read up to [sequence].
-  Future<void> markRead({
-    required String conversationId,
-    int? sequence,
-  }) async {
+  Future<void> markRead({required String conversationId, int? sequence}) async {
     await _dio.post<dynamic>(
       '/api/v1/conversations/$conversationId/messages/read',
       data: {'sequence': sequence},

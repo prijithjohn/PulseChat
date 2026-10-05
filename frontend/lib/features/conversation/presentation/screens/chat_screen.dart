@@ -66,9 +66,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           curve: Curves.easeOut,
         );
       } else {
-        _scrollController.jumpTo(
-          _scrollController.position.maxScrollExtent,
-        );
+        _scrollController.jumpTo(_scrollController.position.maxScrollExtent);
       }
     });
   }
@@ -115,7 +113,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final authState = ref.read(authNotifierProvider);
     final userId = authState.user?.id ?? '';
 
-    ref.read(messageNotifierProvider.notifier).sendMessage(
+    ref
+        .read(messageNotifierProvider.notifier)
+        .sendMessage(
           conversationId: widget.conversationId,
           body: body,
           currentUserId: userId,
@@ -146,16 +146,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final isActive = conv?.participant.isActive ?? true;
 
     // Auto-scroll when new messages arrive
-    ref.listen<Map<String, MessageListState>>(
-      messageNotifierProvider,
-      (prev, next) {
-        final prevCount = prev?[widget.conversationId]?.messages.length ?? 0;
-        final nextCount = next[widget.conversationId]?.messages.length ?? 0;
-        if (prevCount < nextCount) {
-          _scrollToBottom();
-        }
-      },
-    );
+    ref.listen<Map<String, MessageListState>>(messageNotifierProvider, (
+      prev,
+      next,
+    ) {
+      final prevCount = prev?[widget.conversationId]?.messages.length ?? 0;
+      final nextCount = next[widget.conversationId]?.messages.length ?? 0;
+      if (prevCount < nextCount) {
+        _scrollToBottom();
+      }
+    });
 
     return Scaffold(
       backgroundColor: AppTheme.surface,
@@ -201,8 +201,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
             _MessageInputBar(
               controller: _textController,
               focusNode: _focusNode,
-              isSending:
-                  msgState.sendStatus == MessageSendStatus.sending,
+              isSending: msgState.sendStatus == MessageSendStatus.sending,
               onChanged: _onTextChanged,
               onSend: _sendMessage,
             ),
@@ -274,10 +273,7 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                     decoration: BoxDecoration(
                       color: const Color(0xFF22C55E),
                       shape: BoxShape.circle,
-                      border: Border.all(
-                        color: AppTheme.surface,
-                        width: 1.5,
-                      ),
+                      border: Border.all(color: AppTheme.surface, width: 1.5),
                     ),
                   ),
                 ),
@@ -298,18 +294,15 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 Text(
-                  isTyping
-                      ? 'typing…'
-                      : (peerOnline ? 'online' : phone),
+                  isTyping ? 'typing…' : (peerOnline ? 'online' : phone),
                   style: TextStyle(
                     color: isTyping
                         ? AppTheme.secondary
                         : (isActive
-                            ? AppTheme.onSurfaceVariant
-                            : AppTheme.error),
+                              ? AppTheme.onSurfaceVariant
+                              : AppTheme.error),
                     fontSize: 12,
-                    fontStyle:
-                        isTyping ? FontStyle.italic : FontStyle.normal,
+                    fontStyle: isTyping ? FontStyle.italic : FontStyle.normal,
                   ),
                 ),
               ],
@@ -354,9 +347,7 @@ class _MessageList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isLoading && messages.isEmpty) {
-      return const Center(
-        child: CircularProgressIndicator(strokeWidth: 2),
-      );
+      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
 
     if (errorMessage != null && messages.isEmpty) {
@@ -416,11 +407,9 @@ class _MessageList extends StatelessWidget {
         final isSelf = msg.senderId == currentUserId;
 
         // Date separator
-        final showDate = msgIndex == 0 ||
-            !_isSameDay(
-              messages[msgIndex - 1].createdAt,
-              msg.createdAt,
-            );
+        final showDate =
+            msgIndex == 0 ||
+            !_isSameDay(messages[msgIndex - 1].createdAt, msg.createdAt);
 
         return Column(
           children: [
@@ -474,10 +463,7 @@ class _EmptyState extends StatelessWidget {
           const SizedBox(height: 6),
           const Text(
             'Send the first message below',
-            style: TextStyle(
-              color: AppTheme.onSurfaceVariant,
-              fontSize: 13,
-            ),
+            style: TextStyle(color: AppTheme.onSurfaceVariant, fontSize: 13),
           ),
         ],
       ),
@@ -510,9 +496,7 @@ class _DateSeparator extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          const Expanded(
-            child: Divider(color: AppTheme.outlineVariant),
-          ),
+          const Expanded(child: Divider(color: AppTheme.outlineVariant)),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text(
@@ -524,9 +508,7 @@ class _DateSeparator extends StatelessWidget {
               ),
             ),
           ),
-          const Expanded(
-            child: Divider(color: AppTheme.outlineVariant),
-          ),
+          const Expanded(child: Divider(color: AppTheme.outlineVariant)),
         ],
       ),
     );
@@ -550,8 +532,9 @@ class _MessageBubble extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
-        mainAxisAlignment:
-            isSelf ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isSelf
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (!isSelf) const SizedBox(width: 4),
@@ -587,8 +570,8 @@ class _MessageBubble extends StatelessWidget {
                       style: TextStyle(
                         color: isDeleted
                             ? (isSelf
-                                ? Colors.white54
-                                : AppTheme.onSurfaceVariant)
+                                  ? Colors.white54
+                                  : AppTheme.onSurfaceVariant)
                             : (isSelf ? Colors.white : AppTheme.onSurface),
                         fontSize: 15,
                         fontStyle: isDeleted
@@ -800,7 +783,9 @@ class _TypingBubbleState extends State<_TypingBubble>
                         width: 7,
                         height: 7,
                         decoration: BoxDecoration(
-                          color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
+                          color: AppTheme.onSurfaceVariant.withValues(
+                            alpha: 0.5,
+                          ),
                           shape: BoxShape.circle,
                         ),
                       ),
@@ -838,10 +823,7 @@ class _SendErrorBanner extends StatelessWidget {
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(
-                color: AppTheme.error,
-                fontSize: 12,
-              ),
+              style: const TextStyle(color: AppTheme.error, fontSize: 12),
             ),
           ),
           IconButton(
@@ -932,19 +914,19 @@ class _MessageInputBarState extends State<_MessageInputBar> {
                       focusNode: widget.focusNode,
                       maxLines: null,
                       maxLength: 144,
-                      buildCounter: (_,
-                          {required currentLength,
-                          required isFocused,
-                          maxLength}) =>
-                          null, // hide default counter
+                      buildCounter: (
+                        _, {
+                        required currentLength,
+                        required isFocused,
+                        maxLength,
+                      }) => null, // hide default counter
                       style: const TextStyle(
                         color: AppTheme.onSurface,
                         fontSize: 15,
                       ),
                       decoration: const InputDecoration(
                         hintText: 'Message',
-                        hintStyle:
-                            TextStyle(color: AppTheme.onSurfaceVariant),
+                        hintStyle: TextStyle(color: AppTheme.onSurfaceVariant),
                         contentPadding: EdgeInsets.fromLTRB(16, 10, 8, 10),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
@@ -958,14 +940,14 @@ class _MessageInputBarState extends State<_MessageInputBar> {
                   // Char counter hint when near limit
                   if (_charCount > 100)
                     Padding(
-                      padding:
-                          const EdgeInsets.only(right: 8, bottom: 10),
+                      padding: const EdgeInsets.only(right: 8, bottom: 10),
                       child: Text(
                         '$remaining',
                         style: TextStyle(
                           fontSize: 11,
-                          color:
-                              isOverLimit ? AppTheme.error : AppTheme.onSurfaceVariant,
+                          color: isOverLimit
+                              ? AppTheme.error
+                              : AppTheme.onSurfaceVariant,
                           fontWeight: FontWeight.w600,
                         ),
                       ),

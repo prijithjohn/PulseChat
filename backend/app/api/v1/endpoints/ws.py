@@ -1,6 +1,5 @@
 import json
 import logging
-from typing import Optional
 
 from fastapi import APIRouter, Query, WebSocket, WebSocketDisconnect
 from sqlalchemy.orm import Session as DbSession
@@ -16,7 +15,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-def _get_active_user_from_token(token: str) -> Optional[User]:
+def _get_active_user_from_token(token: str) -> User | None:
     """Validate JWT token and return active user."""
     payload = decode_access_token(token)
     if not payload:
@@ -60,7 +59,7 @@ def _get_user_conversations_peers(user_id: str) -> list[str]:
 @router.websocket("/ws")
 async def websocket_endpoint(
     websocket: WebSocket,
-    token: Optional[str] = Query(None),
+    token: str | None = Query(None),
 ):
     """Authenticated Realtime WebSocket Gateway for 1-to-1 Messaging & Presence."""
     if not token:
@@ -69,7 +68,9 @@ async def websocket_endpoint(
 
     user = _get_active_user_from_token(token)
     if not user:
-        await websocket.close(code=4003, reason="Invalid or expired authentication token.")
+        await websocket.close(
+            code=4003, reason="Invalid or expired authentication token."
+        )
         return
 
     user_id = user.id
@@ -168,8 +169,10 @@ async def websocket_endpoint(
 
             except json.JSONDecodeError:
                 logger.warning(f"Invalid JSON received from user {user_id}")
-            except Exception as e:
-                logger.error(f"Error handling WebSocket message for user {user_id}: {e}")
+            except Exception as e:  # noqa: BLE001
+                logger.error(
+                    f"Error handling WebSocket message for user {user_id}: {e}"
+                )
 
     except WebSocketDisconnect:
         ws_manager.disconnect(user_id, websocket)
@@ -179,7 +182,7 @@ async def websocket_endpoint(
                 "presence.offline",
                 {"user_id": user_id},
             )
-    except Exception as e:
+    except Exception as e:  # noqa: BLE001
         logger.error(f"Unexpected WebSocket error for user {user_id}: {e}")
         ws_manager.disconnect(user_id, websocket)
         if not ws_manager.is_online(user_id):

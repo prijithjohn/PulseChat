@@ -72,8 +72,8 @@ final messageRepositoryProvider = Provider<MessageRepository>((ref) {
 
 final messageNotifierProvider =
     NotifierProvider<MessageNotifier, Map<String, MessageListState>>(
-  MessageNotifier.new,
-);
+      MessageNotifier.new,
+    );
 
 // ──────────────────────────────────────────────────────────────────────────────
 // Notifier
@@ -252,8 +252,9 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(
-          messages:
-              s.messages.where((m) => m.clientMessageId != clientId).toList(),
+          messages: s.messages
+              .where((m) => m.clientMessageId != clientId)
+              .toList(),
           sendStatus: MessageSendStatus.error,
           sendError: msg,
         ),
@@ -262,8 +263,9 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(
-          messages:
-              s.messages.where((m) => m.clientMessageId != clientId).toList(),
+          messages: s.messages
+              .where((m) => m.clientMessageId != clientId)
+              .toList(),
           sendStatus: MessageSendStatus.error,
           sendError: 'Unexpected error. Please retry.',
         ),
@@ -274,10 +276,8 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
   void clearSendError(String conversationId) {
     _updateConversationState(
       conversationId,
-      (s) => s.copyWith(
-        clearSendError: true,
-        sendStatus: MessageSendStatus.idle,
-      ),
+      (s) =>
+          s.copyWith(clearSendError: true, sendStatus: MessageSendStatus.idle),
     );
   }
 
@@ -314,10 +314,7 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       final msg = MessageModel.fromJson(payload);
       _upsertMessage(msg.conversationId, msg);
       _repo
-          .markDelivered(
-            conversationId: msg.conversationId,
-            messageId: msg.id,
-          )
+          .markDelivered(conversationId: msg.conversationId, messageId: msg.id)
           .ignore();
       _markRead(msg.conversationId);
     } else if (type == 'message.delivered') {

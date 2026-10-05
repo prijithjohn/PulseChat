@@ -1,5 +1,4 @@
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -44,10 +43,10 @@ class MessageResponse(BaseModel):
     body: str
     status: str  # 'sent', 'delivered', 'read'
     created_at: datetime
-    delivered_at: Optional[datetime] = None
-    read_at: Optional[datetime] = None
+    delivered_at: datetime | None = None
+    read_at: datetime | None = None
     is_deleted: bool = False
-    deleted_at: Optional[datetime] = None
+    deleted_at: datetime | None = None
 
 
 class MessageListResponse(BaseModel):
@@ -55,14 +54,14 @@ class MessageListResponse(BaseModel):
 
     items: list[MessageResponse]
     has_more: bool = False
-    last_sequence: Optional[int] = None
+    last_sequence: int | None = None
 
 
 class MessageReadRequest(BaseModel):
     """Request schema for marking conversation messages as read."""
 
-    sequence: Optional[int] = None
-    message_id: Optional[str] = None
+    sequence: int | None = None
+    message_id: str | None = None
 
 
 class MessageReadResponse(BaseModel):

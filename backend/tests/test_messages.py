@@ -1,10 +1,11 @@
 import secrets
 import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
-from main import app
 from app.services.email_service import DevMockEmailProvider
+from main import app
 
 client = TestClient(app)
 
@@ -204,11 +205,12 @@ class TestRealtimeMessaging1to1:
             json={"client_message_id": str(uuid.uuid4()), "body": "Msg 1"},
         ).json()
 
-        m2 = client.post(
+        m2_resp = client.post(
             f"/api/v1/conversations/{conv_id}/messages",
             headers=u1["headers"],
             json={"client_message_id": str(uuid.uuid4()), "body": "Msg 2"},
-        ).json()
+        )
+        assert m2_resp.status_code == 201
 
         # Bob marks m1 delivered
         deliv_resp = client.post(

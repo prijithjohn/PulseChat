@@ -1,6 +1,5 @@
 import asyncio
 from datetime import datetime, timezone
-from typing import Optional
 
 from fastapi import HTTPException, status
 from sqlalchemy import func
@@ -51,9 +50,7 @@ class MessageService:
     ) -> MessageResponse:
         """Send and persist a 1-to-1 message with strictly monotonic sequencing."""
         # 1. Authorize sender participation
-        sender_part = MessageService._get_participant(
-            db, conversation_id, sender_id
-        )
+        sender_part = MessageService._get_participant(db, conversation_id, sender_id)
 
         # 2. Find recipient participant in this 1-to-1 thread
         recipient_part = (
@@ -80,9 +77,7 @@ class MessageService:
             )
 
         # 4. Check blocking rules
-        block_status = UserService.check_block_status(
-            db, sender_id, recipient_user.id
-        )
+        block_status = UserService.check_block_status(db, sender_id, recipient_user.id)
         if block_status.is_blocked:
             raise HTTPException(
                 status_code=status.HTTP_403_FORBIDDEN,
@@ -131,11 +126,7 @@ class MessageService:
         db.add(new_message)
 
         # Update conversation activity timestamp
-        conv = (
-            db.query(Conversation)
-            .filter(Conversation.id == conversation_id)
-            .first()
-        )
+        conv = db.query(Conversation).filter(Conversation.id == conversation_id).first()
         if conv:
             conv.last_activity_at = now
             conv.updated_at = now
@@ -203,15 +194,13 @@ class MessageService:
         conversation_id: str,
         user_id: str,
         limit: int = 50,
-        before_sequence: Optional[int] = None,
-        after_sequence: Optional[int] = None,
+        before_sequence: int | None = None,
+        after_sequence: int | None = None,
     ) -> MessageListResponse:
         """Fetch chronologically sequenced messages with object-level authorization."""
         MessageService._get_participant(db, conversation_id, user_id)
 
-        query = db.query(Message).filter(
-            Message.conversation_id == conversation_id
-        )
+        query = db.query(Message).filter(Message.conversation_id == conversation_id)
 
         if before_sequence is not None:
             query = query.filter(Message.sequence < before_sequence)
@@ -243,9 +232,7 @@ class MessageService:
         else:
             # Default: retrieve the latest messages
             messages = (
-                query.order_by(Message.sequence.desc())
-                .limit(effective_limit + 1)
-                .all()
+                query.order_by(Message.sequence.desc()).limit(effective_limit + 1).all()
             )
             has_more = len(messages) > effective_limit
             result_items = sorted(messages[:effective_limit], key=lambda m: m.sequence)
@@ -253,9 +240,7 @@ class MessageService:
         last_seq = result_items[-1].sequence if result_items else None
 
         return MessageListResponse(
-            items=[
-                MessageResponse.model_validate(m) for m in result_items
-            ],
+            items=[MessageResponse.model_validate(m) for m in result_items],
             has_more=has_more,
             last_sequence=last_seq,
         )
@@ -265,12 +250,10 @@ class MessageService:
         db: DbSession,
         conversation_id: str,
         reader_id: str,
-        up_to_sequence: Optional[int] = None,
+        up_to_sequence: int | None = None,
     ) -> MessageReadResponse:
         """Mark inbound messages as read up to a specified server sequence."""
-        reader_part = MessageService._get_participant(
-            db, conversation_id, reader_id
-        )
+        reader_part = MessageService._get_participant(db, conversation_id, reader_id)
 
         now = datetime.now(timezone.utc)
 

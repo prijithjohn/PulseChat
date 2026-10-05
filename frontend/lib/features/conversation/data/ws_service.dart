@@ -14,8 +14,7 @@ class WsService {
   final _controller = StreamController<Map<String, dynamic>>.broadcast();
   bool _disposed = false;
 
-  WsService(String baseUrl, String token)
-      : _wsUrl = _toWsUrl(baseUrl, token);
+  WsService(String baseUrl, String token) : _wsUrl = _toWsUrl(baseUrl, token);
 
   static String _toWsUrl(String baseUrl, String token) {
     final wsBase = baseUrl

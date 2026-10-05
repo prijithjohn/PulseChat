@@ -1,4 +1,4 @@
-from typing import Annotated, Optional
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, status
 from sqlalchemy.orm import Session as DbSession
@@ -44,8 +44,12 @@ def list_messages(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[DbSession, Depends(get_db)],
     limit: int = Query(50, ge=1, le=100, description="Max messages to return"),
-    before_sequence: Optional[int] = Query(None, description="Fetch messages before sequence"),
-    after_sequence: Optional[int] = Query(None, description="Fetch messages after sequence"),
+    before_sequence: int | None = Query(
+        None, description="Fetch messages before sequence"
+    ),
+    after_sequence: int | None = Query(
+        None, description="Fetch messages after sequence"
+    ),
 ) -> MessageListResponse:
     """Retrieve chronologically ordered message history for a conversation."""
     return MessageService.list_messages(
