@@ -1,0 +1,50 @@
+# Environment/secrets
+.env
+.env.*
+!.env.example
+
+# Flutter/Dart
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+.pub-cache/
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Node/tooling if used
+node_modules/
+
+# IDE
+.idea/
+.vscode/
+
+# Logs
+*.log
+logs/
+
+# Secrets/certificates
+secrets/
+*.pem
+*.key
+*.crt
+credentials/
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Local documentation/reference material
+docs/requirements/
+docs/design/stitch/
+docs/prompts/
+docs/specifications/
