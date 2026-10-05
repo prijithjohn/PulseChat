@@ -62,90 +62,82 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
     final blockedState = ref.watch(blockedUsersNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Blocked Contacts'),
-      ),
+      appBar: AppBar(title: const Text('Blocked Contacts')),
       body: blockedState.isLoading
           ? const Center(child: CircularProgressIndicator())
           : blockedState.error != null
-              ? Center(child: Text('Error: ${blockedState.error}'))
-              : blockedState.blockedUsers.isEmpty
-                  ? const Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.check_circle_outline,
-                            size: 56,
-                            color: AppTheme.outlineVariant,
-                          ),
-                          SizedBox(height: 12),
-                          Text(
-                            'No blocked contacts',
-                            style: TextStyle(
-                              color: AppTheme.onSurfaceVariant,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : ListView.separated(
-                      padding: const EdgeInsets.all(16),
-                      itemCount: blockedState.blockedUsers.length,
-                      separatorBuilder: (context, index) =>
-                          const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final user = blockedState.blockedUsers[index];
-                        return Card(
-                          elevation: 0,
-                          color: AppTheme.surfaceContainerLow,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: ListTile(
-                            leading: CircleAvatar(
-                              backgroundColor: AppTheme.errorContainer,
-                              child: Text(
-                                user.name.isNotEmpty
-                                    ? user.name[0].toUpperCase()
-                                    : '?',
-                                style: const TextStyle(
-                                  color: AppTheme.error,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ),
-                            title: Text(
-                              user.name,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                            subtitle: Text(
-                              user.phone,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                            trailing: OutlinedButton(
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 6,
-                                ),
-                                minimumSize: Size.zero,
-                                tapTargetSize:
-                                    MaterialTapTargetSize.shrinkWrap,
-                              ),
-                              onPressed: () => _showUnblockDialog(user),
-                              child: const Text(
-                                'Unblock',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ),
-                        );
-                      },
+          ? Center(child: Text('Error: ${blockedState.error}'))
+          : blockedState.blockedUsers.isEmpty
+          ? const Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.check_circle_outline,
+                    size: 56,
+                    color: AppTheme.outlineVariant,
+                  ),
+                  SizedBox(height: 12),
+                  Text(
+                    'No blocked contacts',
+                    style: TextStyle(
+                      color: AppTheme.onSurfaceVariant,
+                      fontSize: 15,
                     ),
+                  ),
+                ],
+              ),
+            )
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: blockedState.blockedUsers.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 8),
+              itemBuilder: (context, index) {
+                final user = blockedState.blockedUsers[index];
+                return Card(
+                  elevation: 0,
+                  color: AppTheme.surfaceContainerLow,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor: AppTheme.errorContainer,
+                      child: Text(
+                        user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
+                        style: const TextStyle(
+                          color: AppTheme.error,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      user.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    subtitle: Text(
+                      user.phone,
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                    trailing: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                      onPressed: () => _showUnblockDialog(user),
+                      child: const Text(
+                        'Unblock',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
     );
   }
 }

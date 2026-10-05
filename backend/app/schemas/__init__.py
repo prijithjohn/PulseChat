@@ -14,6 +14,12 @@ from app.schemas.auth import (
     UserCreate,
     UserResponse,
 )
+from app.schemas.conversation import (
+    ConversationCreate,
+    ConversationDetailResponse,
+    ConversationParticipantSummary,
+    ConversationSummaryResponse,
+)
 from app.schemas.user import (
     BlockCreate,
     BlockedUserResponse,
@@ -30,6 +36,10 @@ __all__ = [
     "BlockStatusResponse",
     "BlockedUserResponse",
     "ChangePasswordRequest",
+    "ConversationCreate",
+    "ConversationDetailResponse",
+    "ConversationParticipantSummary",
+    "ConversationSummaryResponse",
     "DeactivateResponse",
     "ForgotPasswordRequest",
     "LoginRequest",

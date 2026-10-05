@@ -6,34 +6,37 @@ import 'package:pulsechat/features/user/domain/models/user_search_result.dart';
 
 void main() {
   group('UserProfile Model Tests', () {
-    test('UserProfile fromJson and toJson deserialize and serialize correctly', () {
-      final json = {
-        'id': 'user-123',
-        'name': 'John Doe',
-        'email': 'john.doe@enterprise.io',
-        'phone': '+15550192834',
-        'bio': 'Software Engineer',
-        'is_verified': true,
-        'is_active': true,
-        'created_at': '2026-10-05T12:00:00.000Z',
-        'updated_at': '2026-10-05T12:30:00.000Z',
-      };
+    test(
+      'UserProfile fromJson and toJson deserialize and serialize correctly',
+      () {
+        final json = {
+          'id': 'user-123',
+          'name': 'John Doe',
+          'email': 'john.doe@enterprise.io',
+          'phone': '+15550192834',
+          'bio': 'Software Engineer',
+          'is_verified': true,
+          'is_active': true,
+          'created_at': '2026-10-05T12:00:00.000Z',
+          'updated_at': '2026-10-05T12:30:00.000Z',
+        };
 
-      final profile = UserProfile.fromJson(json);
+        final profile = UserProfile.fromJson(json);
 
-      expect(profile.id, 'user-123');
-      expect(profile.name, 'John Doe');
-      expect(profile.email, 'john.doe@enterprise.io');
-      expect(profile.phone, '+15550192834');
-      expect(profile.bio, 'Software Engineer');
-      expect(profile.isVerified, isTrue);
-      expect(profile.isActive, isTrue);
+        expect(profile.id, 'user-123');
+        expect(profile.name, 'John Doe');
+        expect(profile.email, 'john.doe@enterprise.io');
+        expect(profile.phone, '+15550192834');
+        expect(profile.bio, 'Software Engineer');
+        expect(profile.isVerified, isTrue);
+        expect(profile.isActive, isTrue);
 
-      final serialized = profile.toJson();
-      expect(serialized['id'], 'user-123');
-      expect(serialized['name'], 'John Doe');
-      expect(serialized['bio'], 'Software Engineer');
-    });
+        final serialized = profile.toJson();
+        expect(serialized['id'], 'user-123');
+        expect(serialized['name'], 'John Doe');
+        expect(serialized['bio'], 'Software Engineer');
+      },
+    );
 
     test('UserSearchResult fromJson and copyWith work as expected', () {
       final json = {

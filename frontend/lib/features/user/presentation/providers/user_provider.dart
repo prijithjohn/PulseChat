@@ -19,11 +19,7 @@ class ProfileState {
   final bool isLoading;
   final String? error;
 
-  const ProfileState({
-    this.profile,
-    this.isLoading = false,
-    this.error,
-  });
+  const ProfileState({this.profile, this.isLoading = false, this.error});
 
   ProfileState copyWith({
     UserProfile? profile,
@@ -179,9 +175,7 @@ class DiscoveryNotifier extends Notifier<DiscoveryState> {
 }
 
 final discoveryNotifierProvider =
-    NotifierProvider<DiscoveryNotifier, DiscoveryState>(
-  DiscoveryNotifier.new,
-);
+    NotifierProvider<DiscoveryNotifier, DiscoveryState>(DiscoveryNotifier.new);
 
 // ---------------------------------------------------------------------------
 // Blocked Users State & Notifier
@@ -249,5 +243,5 @@ class BlockedUsersNotifier extends Notifier<BlockedUsersState> {
 
 final blockedUsersNotifierProvider =
     NotifierProvider<BlockedUsersNotifier, BlockedUsersState>(
-  BlockedUsersNotifier.new,
-);
+      BlockedUsersNotifier.new,
+    );

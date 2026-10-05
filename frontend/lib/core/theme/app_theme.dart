@@ -46,7 +46,8 @@ class AppTheme {
   static const Color surfaceContainerLow = AppColors.surfaceContainerLow;
   static const Color surfaceContainer = AppColors.surfaceContainer;
   static const Color surfaceContainerHigh = AppColors.surfaceContainerHigh;
-  static const Color surfaceContainerHighest = AppColors.surfaceContainerHighest;
+  static const Color surfaceContainerHighest =
+      AppColors.surfaceContainerHighest;
   static const Color onSurface = AppColors.onSurface;
   static const Color onSurfaceVariant = AppColors.onSurfaceVariant;
   static const Color onPrimary = AppColors.onPrimary;
