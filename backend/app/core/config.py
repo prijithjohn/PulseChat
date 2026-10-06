@@ -1,4 +1,5 @@
 import os
+from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -30,6 +31,24 @@ class Settings(BaseSettings):
     # Development & Environment
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     DEV_MODE: bool = os.getenv("DEV_MODE", "true").lower() in ("true", "1", "yes")
+
+    # WebRTC ICE & STUN/TURN Configuration
+    STUN_SERVER_URL: str = os.getenv("STUN_SERVER_URL", "stun:stun.l.google.com:19302")
+    TURN_SERVER_URL: str | None = os.getenv("TURN_SERVER_URL", None)
+    TURN_USERNAME: str | None = os.getenv("TURN_USERNAME", None)
+    TURN_CREDENTIAL: str | None = os.getenv("TURN_CREDENTIAL", None)
+
+    def get_ice_servers(self) -> list[dict[str, Any]]:
+        """Return configurable ICE server entries for WebRTC peer connections."""
+        servers: list[dict[str, Any]] = [{"urls": [self.STUN_SERVER_URL]}]
+        if self.TURN_SERVER_URL:
+            turn_entry: dict[str, Any] = {"urls": [self.TURN_SERVER_URL]}
+            if self.TURN_USERNAME:
+                turn_entry["username"] = self.TURN_USERNAME
+            if self.TURN_CREDENTIAL:
+                turn_entry["credential"] = self.TURN_CREDENTIAL
+            servers.append(turn_entry)
+        return servers
 
     model_config = SettingsConfigDict(
         env_file=".env",

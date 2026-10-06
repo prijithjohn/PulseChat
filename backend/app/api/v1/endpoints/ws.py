@@ -9,6 +9,7 @@ from app.core.ws_manager import ws_manager
 from app.db.session import SessionLocal
 from app.models.conversation import ConversationParticipant
 from app.models.user import User
+from app.services.call_signaling_service import CallSignalingService
 
 logger = logging.getLogger(__name__)
 
@@ -166,6 +167,15 @@ async def websocket_endpoint(
                                 }
                             )
                         )
+
+                elif event_type.startswith("call."):
+                    db_call: DbSession = SessionLocal()
+                    try:
+                        await CallSignalingService.handle_signaling_event(
+                            db_call, user, event_type, payload
+                        )
+                    finally:
+                        db_call.close()
 
             except json.JSONDecodeError:
                 logger.warning(f"Invalid JSON received from user {user_id}")
