@@ -13,6 +13,8 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/verified_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
+import '../../features/call/presentation/screens/call_screen.dart';
+import '../../features/call/presentation/screens/incoming_call_screen.dart';
 import '../../features/conversation/presentation/screens/chat_screen.dart';
 import '../../features/conversation/presentation/screens/conversation_list_screen.dart';
 import '../../features/user/presentation/screens/blocked_users_screen.dart';
@@ -122,6 +124,17 @@ final routerProvider = Provider<GoRouter>((ref) {
           final id = state.pathParameters['id'] ?? '';
           return ChatScreen(conversationId: id);
         },
+      ),
+      GoRoute(
+        path: '/call/:conversationId',
+        builder: (context, state) {
+          final convId = state.pathParameters['conversationId'] ?? '';
+          return CallScreen(conversationId: convId);
+        },
+      ),
+      GoRoute(
+        path: '/incoming-call',
+        builder: (context, state) => const IncomingCallScreen(),
       ),
       GoRoute(
         path: '/',

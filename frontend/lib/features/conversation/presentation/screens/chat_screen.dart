@@ -7,6 +7,8 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../call/domain/models/call_state.dart';
+import '../../../call/presentation/providers/call_provider.dart';
 import '../../domain/models/message_model.dart';
 import '../providers/conversation_provider.dart';
 import '../providers/message_provider.dart';
@@ -124,6 +126,22 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _scrollToBottom();
   }
 
+  void _startCall({required bool isVideo}) {
+    final convState = ref.read(conversationListProvider);
+    final conv = convState.conversations
+        .where((c) => c.id == widget.conversationId)
+        .firstOrNull;
+    if (conv == null) return;
+
+    ref.read(callProvider.notifier).initiateCall(
+          conversationId: widget.conversationId,
+          targetUserId: conv.participant.id,
+          targetUserName: conv.participant.name,
+          isVideo: isVideo,
+        );
+    context.push('/call/${widget.conversationId}');
+  }
+
   // ──────────────────────────────────────────────────────────────────────────────
   // Build
   // ──────────────────────────────────────────────────────────────────────────────
@@ -144,6 +162,14 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final participantName = conv?.participant.name ?? 'Chat';
     final participantPhone = conv?.participant.phone ?? '';
     final isActive = conv?.participant.isActive ?? true;
+
+    // Listen for incoming calls
+    ref.listen<CallState>(callProvider, (prev, next) {
+      if (next.status == CallStatus.incoming &&
+          next.conversationId == widget.conversationId) {
+        context.push('/incoming-call');
+      }
+    });
 
     // Auto-scroll when new messages arrive
     ref.listen<Map<String, MessageListState>>(messageNotifierProvider, (
@@ -166,6 +192,8 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         peerOnline: msgState.peerOnline,
         isTyping: msgState.isTyping,
         onBack: () => context.pop(),
+        onVoiceCall: () => _startCall(isVideo: false),
+        onVideoCall: () => _startCall(isVideo: true),
       ),
       body: SafeArea(
         child: Column(
@@ -223,6 +251,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   final bool peerOnline;
   final bool isTyping;
   final VoidCallback onBack;
+  final VoidCallback onVoiceCall;
+  final VoidCallback onVideoCall;
 
   const _ChatAppBar({
     required this.name,
@@ -231,6 +261,8 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
     required this.peerOnline,
     required this.isTyping,
     required this.onBack,
+    required this.onVoiceCall,
+    required this.onVideoCall,
   });
 
   @override
@@ -310,6 +342,20 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
           ),
         ],
       ),
+      actions: [
+        if (isActive) ...[
+          IconButton(
+            icon: const Icon(Icons.phone_rounded, color: AppTheme.onSurface),
+            tooltip: 'Voice Call',
+            onPressed: onVoiceCall,
+          ),
+          IconButton(
+            icon: const Icon(Icons.videocam_rounded, color: AppTheme.onSurface),
+            tooltip: 'Video Call',
+            onPressed: onVideoCall,
+          ),
+        ],
+      ],
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Divider(
