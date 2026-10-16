@@ -400,6 +400,33 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
     }
   }
 
+  Future<void> deleteMessage(String conversationId, String messageId) async {
+    await _repo.deleteMessage(
+      conversationId: conversationId,
+      messageId: messageId,
+    );
+    final current = state[conversationId] ?? const MessageListState();
+    final updated = current.messages
+        .map(
+          (message) => message.id == messageId
+              ? message.copyWith(
+                  isDeleted: true,
+                  body: '[This message was deleted]',
+                  deletedAt: DateTime.now(),
+                )
+              : message,
+        )
+        .toList();
+    _updateConversationState(
+      conversationId,
+      (current) => current.copyWith(messages: updated),
+    );
+    await _repo.cacheMessages(
+      conversationId: conversationId,
+      messages: updated.where((m) => m.id == messageId).toList(),
+    );
+  }
+
   void clearSendError(String conversationId) {
     _updateConversationState(
       conversationId,

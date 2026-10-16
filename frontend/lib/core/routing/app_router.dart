@@ -63,12 +63,14 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: '/verify-otp',
         builder: (context, state) {
           final extra = (state.extra as Map<String, dynamic>?) ?? {};
-          final email = extra['email'] as String? ?? '';
+          final email = extra['email'] as String?;
+          final phone = extra['phone'] as String?;
           final purpose = extra['purpose'] as String? ?? 'registration';
           final expiresIn = extra['expires_in'] as int? ?? 300;
           final resendCooldown = extra['resend_cooldown'] as int? ?? 60;
           return OtpVerificationScreen(
             email: email,
+            phone: phone,
             purpose: purpose,
             expiresInSeconds: expiresIn,
             resendCooldownSeconds: resendCooldown,
@@ -88,7 +90,8 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) {
           final extra = (state.extra as Map<String, dynamic>?) ?? {};
           final email = extra['email'] as String? ?? '';
-          return ResetPasswordScreen(email: email);
+          final resetToken = extra['reset_token'] as String? ?? '';
+          return ResetPasswordScreen(email: email, resetToken: resetToken);
         },
       ),
       GoRoute(

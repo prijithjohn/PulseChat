@@ -1,5 +1,4 @@
 import logging
-import os
 from abc import ABC, abstractmethod
 from email.message import EmailMessage
 from email.utils import formataddr
@@ -203,6 +202,10 @@ class EmailService:
     def _resolve_provider(self) -> EmailProvider:
         if self.provider is not None:
             return self.provider
+
+        if getattr(settings, "DEV_MODE", False) or str(getattr(settings, "ENVIRONMENT", "")).lower() == "development":
+            return DevMockEmailProvider()
+
         try:
             provider = SMTPEmailProvider()
             if provider.is_configured:

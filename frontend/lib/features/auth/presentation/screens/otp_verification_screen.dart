@@ -9,14 +9,16 @@ import '../../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 
 class OtpVerificationScreen extends ConsumerStatefulWidget {
-  final String email;
+  final String? email;
+  final String? phone;
   final String purpose;
   final int expiresInSeconds;
   final int resendCooldownSeconds;
 
   const OtpVerificationScreen({
     super.key,
-    required this.email,
+    this.email,
+    this.phone,
     this.purpose = 'registration',
     this.expiresInSeconds = 300,
     this.resendCooldownSeconds = 60,
@@ -119,22 +121,33 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     try {
       final success = await ref
           .read(authNotifierProvider.notifier)
-          .verifyOtp(email: widget.email, otp: otp, purpose: widget.purpose);
+          .verifyOtp(
+            email: widget.email,
+            phone: widget.phone,
+            otp: otp,
+            purpose: widget.purpose,
+          );
 
       if (!mounted) return;
 
-      if (success) {
-        if (widget.purpose == 'registration') {
-          context.go('/verified');
-        } else if (widget.purpose == 'password_reset') {
-          context.push('/reset-password', extra: {'email': widget.email});
-        }
-      } else {
+      if (!success) {
         setState(() {
           _errorMessage =
               ref.read(authNotifierProvider).errorMessage ??
               'Verification failed. Please check the code and try again.';
         });
+        return;
+      }
+
+      if (widget.purpose == 'registration') {
+        context.go('/verified');
+      } else if (widget.purpose == 'password_reset') {
+        final resetToken =
+            ref.read(authNotifierProvider.notifier).resetPasswordToken ?? '';
+        context.push(
+          '/reset-password',
+          extra: {'email': widget.email, 'reset_token': resetToken},
+        );
       }
     } finally {
       if (mounted) setState(() => _isVerifying = false);
@@ -157,7 +170,11 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
     try {
       final response = await ref
           .read(authNotifierProvider.notifier)
-          .resendOtp(email: widget.email, purpose: widget.purpose);
+          .resendOtp(
+            email: widget.email,
+            phone: widget.phone,
+            purpose: widget.purpose,
+          );
 
       if (!mounted) return;
 
@@ -245,7 +262,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                'We sent a 6-digit authorization token to:',
+                widget.purpose == 'password_reset' && widget.email == null
+                    ? 'Enter the 6-digit code we sent to the email linked to:'
+                    : 'Enter the 6-digit code sent to:',
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: AppColors.onSurfaceVariant),
               ),
@@ -264,7 +283,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    widget.email,
+                    widget.email ?? widget.phone ?? '',
                     softWrap: true,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(

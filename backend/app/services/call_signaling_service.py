@@ -619,8 +619,13 @@ class CallSignalingService:
                 )
 
         except ValidationError as val_err:
+            # Do not include validation error details in logs because
+            # signaling schemas may contain sensitive per-call secrets.
             logger.warning(
-                f"Malformed signaling payload for {event_type} from {user.id}: {val_err}"
+                "Malformed signaling payload for %s from %s: %s validation error(s)",
+                event_type,
+                user.id,
+                len(val_err.errors()),
             )
             await cls._send_to_session_or_user(
                 user.id,

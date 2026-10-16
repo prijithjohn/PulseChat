@@ -1,3 +1,4 @@
+import os
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
@@ -32,13 +33,27 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enable CORS for Flutter mobile, web, and desktop clients
+# Enable CORS for trusted Flutter/mobile and local browser development.
+# Wildcards are intentionally not used with credentials. See
+# CORS_ORIGINS in the environment for production origins.
+_development_origin_patterns = [
+    r"http://(localhost|127\.0\.0\.1)(:\d+)?",
+    r"https://(localhost|127\.0\.0\.1)(:\d+)?",
+]
+_configured_cors_origins = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "").split(",")
+    if origin.strip()
+]
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_configured_cors_origins,
+    allow_origin_regex=_development_origin_patterns[0]
+    if not _configured_cors_origins
+    else None,
     allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Requested-With"],
 )
 
 

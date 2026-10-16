@@ -211,10 +211,20 @@ async def websocket_endpoint(
                 elif event_type == "typing.started":
                     conv_id = payload.get("conversation_id")
                     if conv_id:
-                        ws_manager.set_typing(conv_id, user_id, True)
-                        # Notify peers in this conversation
+                        # Authorization: the sender must belong to this
+                        # conversation before reporting typing state.
                         db: DbSession = SessionLocal()
                         try:
+                            membership = (
+                                db.query(ConversationParticipant)
+                                .filter(
+                                    ConversationParticipant.conversation_id == conv_id,
+                                    ConversationParticipant.user_id == user_id,
+                                )
+                                .first()
+                            )
+                            if not membership:
+                                continue
                             part = (
                                 db.query(ConversationParticipant)
                                 .filter(
@@ -224,6 +234,7 @@ async def websocket_endpoint(
                                 .first()
                             )
                             if part:
+                                ws_manager.set_typing(conv_id, user_id, True)
                                 await ws_manager.send_to_user(
                                     part.user_id,
                                     "typing.started",
@@ -239,9 +250,18 @@ async def websocket_endpoint(
                 elif event_type == "typing.stopped":
                     conv_id = payload.get("conversation_id")
                     if conv_id:
-                        ws_manager.set_typing(conv_id, user_id, False)
                         db: DbSession = SessionLocal()
                         try:
+                            membership = (
+                                db.query(ConversationParticipant)
+                                .filter(
+                                    ConversationParticipant.conversation_id == conv_id,
+                                    ConversationParticipant.user_id == user_id,
+                                )
+                                .first()
+                            )
+                            if not membership:
+                                continue
                             part = (
                                 db.query(ConversationParticipant)
                                 .filter(
@@ -251,6 +271,7 @@ async def websocket_endpoint(
                                 .first()
                             )
                             if part:
+                                ws_manager.set_typing(conv_id, user_id, False)
                                 await ws_manager.send_to_user(
                                     part.user_id,
                                     "typing.stopped",
@@ -264,7 +285,11 @@ async def websocket_endpoint(
 
                 elif event_type == "presence.query":
                     target_id = payload.get("user_id")
-                    if target_id:
+                    # Expose presence only to users participating in a shared
+                    # conversation or to the requesting user themselves.
+                    if target_id and (
+                        target_id == user_id or target_id in peers
+                    ):
                         is_on = ws_manager.is_online(target_id)
                         await websocket.send_text(
                             json.dumps(

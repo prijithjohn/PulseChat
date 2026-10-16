@@ -165,12 +165,12 @@ class _PasswordCreationScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Secure your vault',
+                'Create a password',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 4),
               Text(
-                'Create an ultra-resilient master passphrase used for high-trust logins.',
+                'Choose a strong password to protect your account.',
                 style: Theme.of(context).textTheme.bodyMedium
                     ?.copyWith(color: AppColors.onSurfaceVariant),
               ),
@@ -205,7 +205,7 @@ class _PasswordCreationScreenState
                 runSpacing: 4,
                 children: [
                   Text(
-                    'Complexity Assessment',
+                    'Password strength',
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                   Text(
@@ -262,7 +262,7 @@ class _PasswordCreationScreenState
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'PASSPHRASE CHECKLIST',
+                      'PASSWORD REQUIREMENTS',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         letterSpacing: 1.0,
                         fontWeight: FontWeight.bold,

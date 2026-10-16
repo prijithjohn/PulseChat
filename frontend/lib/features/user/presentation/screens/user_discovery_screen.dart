@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,17 +20,23 @@ class UserDiscoveryScreen extends ConsumerStatefulWidget {
 
 class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
   void _onSearchChanged(String value) {
-    if (value.trim().isNotEmpty) {
-      ref.read(discoveryNotifierProvider.notifier).search(value.trim());
-    }
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 250), () {
+      if (!mounted) return;
+      if (value.trim().isNotEmpty) {
+        ref.read(discoveryNotifierProvider.notifier).search(value.trim());
+      }
+    });
   }
 
   @override
@@ -36,7 +44,7 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
     final discoveryState = ref.watch(discoveryNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Discover People')),
+      appBar: AppBar(title: const Text('New Chat')),
       body: Column(
         children: [
           // Search Mode Toggle Tabs
@@ -108,7 +116,7 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
                 : discoveryState.error != null
                 ? Center(
                     child: Text(
-                      'Error: ${discoveryState.error}',
+                      'Search could not be completed. Please try again.',
                       style: const TextStyle(color: AppTheme.error),
                     ),
                   )
@@ -246,45 +254,46 @@ class _UserDiscoveryScreenState extends ConsumerState<UserDiscoveryScreen> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (!user.isBlocked && user.isActive)
-              IconButton(
-                icon: const Icon(Icons.chat_bubble_outline, size: 20),
-                color: AppTheme.secondary,
-                tooltip: 'Start Conversation',
+              FilledButton.icon(
                 onPressed: () async {
                   final conv = await ref
                       .read(conversationListProvider.notifier)
                       .createOrOpenConversation(targetUserId: user.id);
-                  if (context.mounted && conv != null) {
+                  if (conv != null && context.mounted) {
+                    // ignore: use_build_context_synchronously
                     context.push('/conversations/${conv.id}');
                   }
                 },
-              ),
-            ElevatedButton(
-              style: ElevatedButton.styleFrom(
-                backgroundColor: user.isBlocked
-                    ? AppTheme.surfaceContainerHighest
-                    : AppTheme.errorContainer,
-                foregroundColor: user.isBlocked
-                    ? AppTheme.onSurface
-                    : AppTheme.error,
-                elevation: 0,
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
+                icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                label: const Text('Chat', style: TextStyle(fontSize: 12)),
+                style: FilledButton.styleFrom(
+                  backgroundColor: AppTheme.secondary,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                 ),
-                minimumSize: Size.zero,
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
-              onPressed: () {
-                ref.read(discoveryNotifierProvider.notifier).toggleBlock(user);
+            PopupMenuButton<String>(
+              key: const Key('discovery_overflow_menu'),
+              tooltip: 'More options',
+              icon: const Icon(Icons.more_vert, size: 20),
+              onSelected: (value) {
+                if (value == 'block') {
+                  ref
+                      .read(discoveryNotifierProvider.notifier)
+                      .toggleBlock(user);
+                }
               },
-              child: Text(
-                user.isBlocked ? 'Unblock' : 'Block',
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+              itemBuilder: (context) => [
+                PopupMenuItem<String>(
+                  value: 'block',
+                  child: Text(user.isBlocked ? 'Unblock' : 'Block'),
                 ),
-              ),
+              ],
             ),
           ],
         ),

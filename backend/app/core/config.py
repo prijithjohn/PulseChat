@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # Development & Environment
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
-    DEV_MODE: bool = os.getenv("DEV_MODE", "true").lower() in ("true", "1", "yes")
+    DEV_MODE: bool = os.getenv("DEV_MODE", "false").lower() in ("true", "1", "yes")
 
     # Push notification secrets are supplied by the deployment environment.
     FCM_TOKEN_ENCRYPTION_KEY: str | None = os.getenv("FCM_TOKEN_ENCRYPTION_KEY", None)

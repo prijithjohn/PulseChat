@@ -92,8 +92,13 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
+  String? _resetPasswordToken;
+
+  String? get resetPasswordToken => _resetPasswordToken;
+
   Future<bool> verifyOtp({
-    required String email,
+    String? email,
+    String? phone,
     required String otp,
     String purpose = 'registration',
   }) async {
@@ -101,28 +106,35 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final response = await _repository.verifyOtp(
         email: email,
+        phone: phone,
         otp: otp,
         purpose: purpose,
       );
       if (response['status'] != 'verified') {
         throw StateError('The verification response was invalid.');
       }
+      _resetPasswordToken = purpose == 'password_reset'
+          ? response['reset_token']?.toString()
+          : null;
       state = state.copyWith(isLoading: false);
       return true;
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
+      _resetPasswordToken = null;
       return false;
     }
   }
 
   Future<Map<String, dynamic>?> resendOtp({
-    required String email,
+    String? email,
+    String? phone,
     String purpose = 'registration',
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final response = await _repository.resendOtp(
         email: email,
+        phone: phone,
         purpose: purpose,
       );
       if (response['status'] != 'sent') {

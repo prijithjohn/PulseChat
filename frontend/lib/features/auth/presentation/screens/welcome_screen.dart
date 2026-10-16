@@ -47,81 +47,22 @@ class WelcomeScreen extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 24),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: AppColors.surfaceContainerHigh,
-                            borderRadius: BorderRadius.circular(20),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Container(
-                                width: 8,
-                                height: 8,
-                                decoration: const BoxDecoration(
-                                  color: AppColors.tertiaryFixedDim,
-                                  shape: BoxShape.circle,
-                                ),
-                              ),
-                              const SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  'PULSE PROTOCOL V3.2',
-                                  style: Theme.of(context).textTheme.labelSmall
-                                      ?.copyWith(
-                                        color: AppColors.primary,
-                                        letterSpacing: 1.2,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 16),
                         Text(
                           'PulseChat',
                           style: Theme.of(context).textTheme.headlineLarge,
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Fast. Direct. Real-Time.',
+                          'Fast, direct, real-time messaging.',
                           style: Theme.of(context).textTheme.headlineSmall
                               ?.copyWith(color: AppColors.secondary),
                         ),
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 16),
                         Text(
-                          'High-throughput encrypted messaging engineered for low-latency critical comms.',
+                          'Stay in touch with the people who matter to you.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium
                               ?.copyWith(color: AppColors.onSurfaceVariant),
-                        ),
-                        const SizedBox(height: 28),
-                        Wrap(
-                          alignment: WrapAlignment.center,
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            _buildFeatureBadge(
-                              context,
-                              Icons.bolt_rounded,
-                              '<12ms Sync',
-                            ),
-                            _buildFeatureBadge(
-                              context,
-                              Icons.lock_outline_rounded,
-                              'E2E Sealed',
-                            ),
-                            _buildFeatureBadge(
-                              context,
-                              Icons.hub_outlined,
-                              'Dual-Link',
-                            ),
-                          ],
                         ),
                       ],
                     ),
@@ -156,7 +97,7 @@ class WelcomeScreen extends StatelessWidget {
                             shape: const StadiumBorder(),
                           ),
                           child: const Text(
-                            'Log In to Existing Identity',
+                            'Sign In',
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -165,7 +106,7 @@ class WelcomeScreen extends StatelessWidget {
                         ),
                         const SizedBox(height: 16),
                         Text(
-                          'By continuing you agree to the PulseChat Trust & Security charter.',
+                          'By continuing, you agree to the PulseChat terms of service.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(fontSize: 11),
@@ -178,27 +119,6 @@ class WelcomeScreen extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildFeatureBadge(BuildContext context, IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Column(
-        children: [
-          Icon(icon, color: AppColors.secondary, size: 18),
-          const SizedBox(height: 4),
-          Text(
-            text,
-            style: Theme.of(context).textTheme.labelSmall
-                ?.copyWith(color: AppColors.onSurface, fontSize: 10),
-          ),
-        ],
       ),
     );
   }

@@ -60,7 +60,8 @@ class _FakeAuthNotifier extends AuthNotifier {
 
   @override
   Future<bool> verifyOtp({
-    required String email,
+    String? email,
+    String? phone,
     required String otp,
     String purpose = 'registration',
   }) async {
@@ -82,7 +83,8 @@ class _FakeAuthNotifier extends AuthNotifier {
 
   @override
   Future<Map<String, dynamic>?> resendOtp({
-    required String email,
+    String? email,
+    String? phone,
     String purpose = 'registration',
   }) async {
     resendCalls++;

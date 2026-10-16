@@ -23,14 +23,16 @@ class UserResponse(BaseModel):
 
 
 class OTPVerificationRequest(BaseModel):
-    email: EmailStr
+    email: EmailStr | None = None
     otp: str = Field(..., min_length=6, max_length=6)
     purpose: str = Field(default="registration")
+    phone: str | None = None
 
 
 class OTPResendRequest(BaseModel):
-    email: EmailStr
+    email: EmailStr | None = None
     purpose: str = Field(default="registration")
+    phone: str | None = None
 
 
 class LoginRequest(BaseModel):
@@ -58,7 +60,8 @@ class RefreshTokenResponse(BaseModel):
 
 
 class ForgotPasswordRequest(BaseModel):
-    email: EmailStr
+    email: EmailStr | None = None
+    phone: str | None = None
 
 
 class ResetPasswordRequest(BaseModel):

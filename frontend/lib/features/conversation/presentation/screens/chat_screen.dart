@@ -32,6 +32,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final _focusNode = FocusNode();
   Timer? _typingTimer;
   bool _isTyping = false;
+  bool _showScrollToBottom = false;
 
   @override
   void initState() {
@@ -98,6 +99,13 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       ref
           .read(messageNotifierProvider.notifier)
           .loadOlderMessages(widget.conversationId);
+    }
+    final distanceFromBottom =
+        _scrollController.position.maxScrollExtent -
+        _scrollController.position.pixels;
+    final shouldShow = distanceFromBottom > 300;
+    if (shouldShow != _showScrollToBottom) {
+      setState(() => _showScrollToBottom = shouldShow);
     }
   }
 
@@ -212,16 +220,33 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           children: [
             // ── Message list ───────────────────────────────────────────────
             Expanded(
-              child: _MessageList(
-                messages: msgState.messages,
-                currentUserId: currentUserId,
-                isLoading: msgState.isLoading,
-                hasMore: msgState.hasMore,
-                errorMessage: msgState.errorMessage,
-                scrollController: _scrollController,
-                onRetry: () => ref
-                    .read(messageNotifierProvider.notifier)
-                    .loadMessages(widget.conversationId),
+              child: Stack(
+                children: [
+                  _MessageList(
+                    messages: msgState.messages,
+                    currentUserId: currentUserId,
+                    isLoading: msgState.isLoading,
+                    hasMore: msgState.hasMore,
+                    errorMessage: msgState.errorMessage,
+                    scrollController: _scrollController,
+                    onRetry: () => ref
+                        .read(messageNotifierProvider.notifier)
+                        .loadMessages(widget.conversationId),
+                  ),
+                  if (_showScrollToBottom)
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: FloatingActionButton.small(
+                        key: const Key('scroll_to_bottom_btn'),
+                        heroTag: 'chat_scroll_to_bottom',
+                        onPressed: () => _scrollToBottom(),
+                        backgroundColor: AppTheme.secondary,
+                        foregroundColor: Colors.white,
+                        child: const Icon(Icons.keyboard_arrow_down_rounded),
+                      ),
+                    ),
+                ],
               ),
             ),
 
@@ -545,7 +570,21 @@ class _DateSeparator extends StatelessWidget {
     final diff = today.difference(d).inDays;
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
-    return '${date.day}/${date.month}/${date.year}';
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${date.day} ${monthNames[date.month - 1]} ${date.year}';
   }
 
   @override
@@ -725,7 +764,7 @@ class _MessageBubble extends StatelessWidget {
               Navigator.pop(ctx);
               ref
                   .read(messageNotifierProvider.notifier)
-                  .loadMessages(message.conversationId);
+                  .deleteMessage(message.conversationId, message.id);
             },
             style: TextButton.styleFrom(foregroundColor: AppTheme.error),
             child: const Text('Delete'),
@@ -969,8 +1008,13 @@ class _MessageInputBarState extends State<_MessageInputBar> {
                   Expanded(
                     child: CallbackShortcuts(
                       bindings: {
-                        const SingleActivator(LogicalKeyboardKey.enter):
-                            widget.onSend,
+                        const SingleActivator(
+                          LogicalKeyboardKey.enter,
+                          shift: false,
+                          control: false,
+                          alt: false,
+                          meta: false,
+                        ): widget.onSend,
                       },
                       child: TextField(
                         controller: widget.controller,

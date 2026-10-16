@@ -1,4 +1,5 @@
 ﻿from sqlalchemy import text
+
 from app.db.session import engine
 
 email = "pulsechat.test@example.com"

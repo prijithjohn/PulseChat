@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -94,7 +95,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         .read(profileNotifierProvider.notifier)
                         .updateProfile(name: newName, bio: newBio);
 
-                    if (mounted) {
+                    if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
@@ -127,7 +128,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           final success = await ref
               .read(profileNotifierProvider.notifier)
               .deactivateAccount();
-          if (mounted && !success) {
+          if (context.mounted && !success) {
             ScaffoldMessenger.of(context).showSnackBar(
               const SnackBar(content: Text('Failed to deactivate account')),
             );
@@ -167,7 +168,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text('Error: ${profileState.error}'),
+                  const Text(
+                    'Could not load your profile. Please try again.',
+                    textAlign: TextAlign.center,
+                  ),
                   const SizedBox(height: 12),
                   ElevatedButton(
                     onPressed: () => ref
@@ -271,7 +275,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     ),
                                     SizedBox(width: 4),
                                     Text(
-                                      'Cryptographic Key Holder',
+                                      'Member',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: AppTheme.onSurfaceVariant,
@@ -290,7 +294,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                   // Immutable Identity Card
                   const Text(
-                    'IMMUTABLE IDENTITY BINDING',
+                    'ACCOUNT INFORMATION',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -333,7 +337,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
                   // Security & Credentials
                   const Text(
-                    'SECURITY & CREDENTIALS',
+                    'SECURITY',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -360,9 +364,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                             ),
                           ),
                           title: const Text('Change Password'),
-                          subtitle: const Text(
-                            'Update active cryptographic passphrase',
-                          ),
+                          subtitle: const Text('Update your account password'),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => context.push('/change-password'),
                         ),
@@ -376,9 +378,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               size: 20,
                             ),
                           ),
-                          title: const Text('Passphrase Recovery'),
+                          title: const Text('Reset Password'),
                           subtitle: const Text(
-                            'Test bound email OTP validation flow',
+                            'Send a reset code to your registered email',
                           ),
                           trailing: const Icon(Icons.chevron_right),
                           onTap: () => context.push('/forgot-password'),
@@ -405,49 +407,51 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                   ),
                   const SizedBox(height: 20),
 
-                  // Connectivity & Node Health
-                  const Text(
-                    'LOCAL NODE & NETWORK HEALTH',
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 0.8,
-                      color: AppTheme.onSurfaceVariant,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Card(
-                    elevation: 0,
-                    color: AppTheme.surfaceContainerLow,
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        children: [
-                          _buildHealthRow(
-                            title: 'Local SQLite Offline Cache',
-                            subtitle: 'Synchronized & Encrypted',
-                            icon: Icons.storage,
-                            status: 'In Sync',
-                          ),
-                          const Divider(height: 20),
-                          _buildHealthRow(
-                            title: 'WebSocket Gateway',
-                            subtitle: 'PulseChat Monolith V1',
-                            icon: Icons.sensors,
-                            status: 'Connected',
-                          ),
-                        ],
+                  if (kDebugMode) ...[
+                    // Connectivity & Node Health (debug only)
+                    const Text(
+                      'CONNECTIVITY AND NETWORK HEALTH',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                        letterSpacing: 0.8,
+                        color: AppTheme.onSurfaceVariant,
                       ),
                     ),
-                  ),
-                  const SizedBox(height: 20),
+                    const SizedBox(height: 8),
+                    Card(
+                      elevation: 0,
+                      color: AppTheme.surfaceContainerLow,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          children: [
+                            _buildHealthRow(
+                              title: 'Local SQLite Offline Cache',
+                              subtitle: 'Synchronized & Encrypted',
+                              icon: Icons.storage,
+                              status: 'In Sync',
+                            ),
+                            const Divider(height: 20),
+                            _buildHealthRow(
+                              title: 'WebSocket Gateway',
+                              subtitle: 'PulseChat Monolith V1',
+                              icon: Icons.sensors,
+                              status: 'Connected',
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                  ],
 
                   // Destructive Zone & Deactivation
                   const Text(
-                    'ACCOUNT LIFECYCLE',
+                    'ACCOUNT',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -689,7 +693,7 @@ class _DeactivationConfirmDialogState
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Deactivating your account stops incoming messages and calls. Historical messages remain preserved according to cryptographic storage guidelines.',
+            'Deactivating your account stops incoming messages and calls. Past messages will remain visible to the people you chatted with.',
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
           const SizedBox(height: 12),

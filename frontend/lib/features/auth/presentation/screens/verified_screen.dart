@@ -34,12 +34,12 @@ class VerifiedScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Identity Established',
+                    "You're all set!",
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Your email and phone have been securely bound to your cryptographic Pulse identity.',
+                    'Your account has been verified. Welcome to PulseChat.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: AppColors.onSurfaceVariant),
@@ -61,7 +61,7 @@ class VerifiedScreen extends StatelessWidget {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Session Key Active: You may now log in to initiate end-to-end encrypted messaging.',
+                            'Your account is ready. Sign in to start chatting.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),
@@ -89,4 +89,3 @@ class VerifiedScreen extends StatelessWidget {
     );
   }
 }
-

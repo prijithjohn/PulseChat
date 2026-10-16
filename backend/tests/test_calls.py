@@ -26,7 +26,7 @@ from app.schemas.call import (
     CallOfferPayload,
     CallRejectPayload,
 )
-from app.services.call_signaling_service import _ActiveCall, CallSignalingService
+from app.services.call_signaling_service import CallSignalingService, _ActiveCall
 from main import app
 
 

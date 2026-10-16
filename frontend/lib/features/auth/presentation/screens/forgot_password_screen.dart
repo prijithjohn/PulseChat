@@ -14,38 +14,48 @@ class ForgotPasswordScreen extends ConsumerStatefulWidget {
 }
 
 class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
-  final _emailController = TextEditingController();
+  final _phoneController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _phoneController.dispose();
     super.dispose();
   }
 
   Future<void> _handleForgotPassword() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
     setState(() => _isLoading = true);
 
     try {
       final repo = ref.read(authRepositoryProvider);
-      await repo.forgotPassword(email: email);
+      await repo.forgotPassword(phone: phone);
 
       if (!mounted) return;
       setState(() => _isLoading = false);
 
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'If your number is registered, a reset code was sent to the email on your account.',
+          ),
+        ),
+      );
       context.push(
         '/verify-otp',
-        extra: {'email': email, 'purpose': 'password_reset'},
+        extra: {'phone': phone, 'purpose': 'password_reset'},
       );
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+        const SnackBar(
+          content: Text('Could not start password recovery. Please try again.'),
+          backgroundColor: AppColors.error,
+        ),
       );
     }
   }
@@ -70,32 +80,32 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Password Recovery',
+                  'Reset your password',
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Enter the email address bound to your Pulse ID to receive an authorization code.',
+                  'Enter the phone number linked to your account. We will send a reset code to the email on your account.',
                   style: Theme.of(context).textTheme.bodyMedium
                       ?.copyWith(color: AppColors.onSurfaceVariant),
                 ),
                 const SizedBox(height: 28),
                 Text(
-                  'Email Address',
+                  'Phone Number',
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
                 const SizedBox(height: 6),
                 TextFormField(
-                  key: const Key('forgot_pass_email_input'),
-                  controller: _emailController,
-                  keyboardType: TextInputType.emailAddress,
+                  key: const Key('forgot_pass_phone_input'),
+                  controller: _phoneController,
+                  keyboardType: TextInputType.phone,
                   decoration: const InputDecoration(
-                    hintText: 'name@domain.com',
-                    prefixIcon: Icon(Icons.mail_outline_rounded),
+                    hintText: '+15551234567',
+                    prefixIcon: Icon(Icons.phone_outlined),
                   ),
                   validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'Please enter your registered email.';
+                    if (val == null || val.trim().length < 7) {
+                      return 'Please enter your registered phone number.';
                     }
                     return null;
                   },
@@ -116,7 +126,7 @@ class _ForgotPasswordScreenState extends ConsumerState<ForgotPasswordScreen> {
                       : const Row(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Text('Send Recovery Token'),
+                            Text('Send Reset Code'),
                             SizedBox(width: 8),
                             Icon(Icons.arrow_forward_rounded, size: 18),
                           ],

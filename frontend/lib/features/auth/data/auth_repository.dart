@@ -36,14 +36,19 @@ class AuthRepository {
   }
 
   Future<Map<String, dynamic>> verifyOtp({
-    required String email,
+    String? email,
+    String? phone,
     required String otp,
     String purpose = 'registration',
   }) async {
     try {
+      final data = <String, dynamic>{'otp': otp, 'purpose': purpose};
+      if (email != null && email.isNotEmpty) data['email'] = email;
+      if (phone != null && phone.isNotEmpty) data['phone'] = phone;
+
       final res = await _dio.post<Map<String, dynamic>>(
         '/api/v1/auth/verify-otp',
-        data: {'email': email, 'otp': otp, 'purpose': purpose},
+        data: data,
       );
       return res.data ?? {};
     } on DioException catch (e) {
@@ -52,13 +57,18 @@ class AuthRepository {
   }
 
   Future<Map<String, dynamic>> resendOtp({
-    required String email,
+    String? email,
+    String? phone,
     String purpose = 'registration',
   }) async {
     try {
+      final data = <String, dynamic>{'purpose': purpose};
+      if (email != null && email.isNotEmpty) data['email'] = email;
+      if (phone != null && phone.isNotEmpty) data['phone'] = phone;
+
       final res = await _dio.post<Map<String, dynamic>>(
         '/api/v1/auth/resend-otp',
-        data: {'email': email, 'purpose': purpose},
+        data: data,
       );
       return res.data ?? {};
     } on DioException catch (e) {
@@ -132,11 +142,18 @@ class AuthRepository {
     }
   }
 
-  Future<Map<String, dynamic>> forgotPassword({required String email}) async {
+  Future<Map<String, dynamic>> forgotPassword({
+    String? email,
+    String? phone,
+  }) async {
     try {
+      final data = <String, dynamic>{};
+      if (email != null && email.isNotEmpty) data['email'] = email;
+      if (phone != null && phone.isNotEmpty) data['phone'] = phone;
+
       final res = await _dio.post<Map<String, dynamic>>(
         '/api/v1/auth/forgot-password',
-        data: {'email': email},
+        data: data,
       );
       return res.data ?? {};
     } on DioException catch (e) {

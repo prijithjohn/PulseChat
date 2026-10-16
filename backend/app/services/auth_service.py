@@ -129,7 +129,9 @@ class AuthService:
         db.commit()
 
         # 5. Send OTP via email provider
-        delivered = await email_service.send_otp(normalized_email, plain_otp, "registration")
+        delivered = await email_service.send_otp(
+            normalized_email, plain_otp, "registration"
+        )
         if not delivered:
             db.commit()
             raise HTTPException(
@@ -146,9 +148,25 @@ class AuthService:
 
     @staticmethod
     def verify_otp(
-        db: DbSession, email: str, plain_otp: str, purpose: str = "registration"
+        db: DbSession,
+        email: str | None = None,
+        plain_otp: str = "",
+        purpose: str = "registration",
+        phone: str | None = None,
     ) -> OTPVerifyResponse:
         now = datetime.now(timezone.utc)
+        if not email and phone:
+            user_by_phone = (
+                db.query(User)
+                .filter(User.phone == phone.strip(), User.is_verified == True)
+                .first()
+            )
+            email = user_by_phone.email if user_by_phone else None
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid verification request.",
+            )
         normalized_email = email.lower().strip()
 
         # Find latest active OTP record for this email and purpose
@@ -239,9 +257,24 @@ class AuthService:
 
     @staticmethod
     async def resend_otp(
-        db: DbSession, email: str, purpose: str = "registration"
+        db: DbSession,
+        email: str | None = None,
+        purpose: str = "registration",
+        phone: str | None = None,
     ) -> OTPResponse:
         now = datetime.now(timezone.utc)
+        if not email and phone:
+            user_by_phone = (
+                db.query(User)
+                .filter(User.phone == phone.strip(), User.is_verified == True)
+                .first()
+            )
+            email = user_by_phone.email if user_by_phone else None
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid resend request.",
+            )
         normalized_email = email.lower().strip()
 
         # Find latest record
@@ -472,22 +505,35 @@ class AuthService:
         return MessageResponse(status="logged_out", message="Successfully logged out.")
 
     @staticmethod
-    async def forgot_password(db: DbSession, email: str) -> MessageResponse:
-        normalized_email = email.lower().strip()
-        user = (
-            db.query(User)
-            .filter(User.email == normalized_email, User.is_verified == True)
-            .first()
-        )
+    async def forgot_password(
+        db: DbSession, email: str | None = None, phone: str | None = None
+    ) -> MessageResponse:
+        user = None
 
-        # If user exists, trigger OTP generation
-        if user:
-            await AuthService.resend_otp(db, normalized_email, "password_reset")
+        if email:
+            normalized_email = email.lower().strip()
+            user = (
+                db.query(User)
+                .filter(User.email == normalized_email, User.is_verified == True)
+                .first()
+            )
+        elif phone:
+            normalized_phone = phone.strip()
+            user = (
+                db.query(User)
+                .filter(User.phone == normalized_phone, User.is_verified == True)
+                .first()
+            )
 
-        # Always return generic success to avoid email account enumeration
+        # If a matching verified account exists, send the recovery OTP to its
+        # registered email address.
+        if user and user.email:
+            await AuthService.resend_otp(db, user.email, "password_reset")
+
+        # Always return generic success to avoid account enumeration.
         return MessageResponse(
             status="sent",
-            message="If an account exists with this email, an authorization code has been sent.",
+            message="If an account exists with this contact, a reset code has been sent.",
         )
 
     @staticmethod
@@ -531,7 +577,11 @@ class AuthService:
 
     @staticmethod
     def change_password(
-        db: DbSession, user: User, current_password: str, new_password: str
+        db: DbSession,
+        user: User,
+        current_password: str,
+        new_password: str,
+        current_session_id: str | None = None,
     ) -> MessageResponse:
         now = datetime.now(timezone.utc)
         if not verify_password(current_password, user.password_hash):
@@ -542,6 +592,14 @@ class AuthService:
 
         user.password_hash = hash_password(new_password)
         user.updated_at = now
+
+        # Revoke other trusted sessions after a password change without
+        # disconnecting the session that performed the change.
+        revoke_query = db.query(Session).filter(Session.user_id == user.id)
+        if current_session_id is not None:
+            revoke_query = revoke_query.filter(Session.id != current_session_id)
+        revoke_query.update({"is_revoked": True}, synchronize_session=False)
+
         db.commit()
 
         return MessageResponse(

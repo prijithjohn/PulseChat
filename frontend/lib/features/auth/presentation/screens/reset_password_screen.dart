@@ -7,8 +7,13 @@ import '../providers/auth_provider.dart';
 
 class ResetPasswordScreen extends ConsumerStatefulWidget {
   final String email;
+  final String resetToken;
 
-  const ResetPasswordScreen({super.key, required this.email});
+  const ResetPasswordScreen({
+    super.key,
+    required this.email,
+    this.resetToken = '',
+  });
 
   @override
   ConsumerState<ResetPasswordScreen> createState() =>
@@ -16,7 +21,6 @@ class ResetPasswordScreen extends ConsumerStatefulWidget {
 }
 
 class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
-  final _tokenController = TextEditingController();
   final _newPasswordController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
@@ -24,7 +28,6 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
   @override
   void dispose() {
-    _tokenController.dispose();
     _newPasswordController.dispose();
     super.dispose();
   }
@@ -32,8 +35,19 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
   Future<void> _handleReset() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
 
-    final token = _tokenController.text.trim();
+    final token = widget.resetToken;
     final newPass = _newPasswordController.text;
+    if (token.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Missing or expired reset code. Please start again.'),
+            backgroundColor: AppColors.error,
+          ),
+        );
+      }
+      return;
+    }
     setState(() => _isLoading = true);
 
     try {
@@ -50,11 +64,16 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
         ),
       );
       context.go('/login');
-    } catch (e) {
+    } catch (_) {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString()), backgroundColor: AppColors.error),
+        const SnackBar(
+          content: Text(
+            'Could not reset your password. The code may have expired.',
+          ),
+          backgroundColor: AppColors.error,
+        ),
       );
     }
   }
@@ -84,33 +103,13 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  'Enter your password reset token and new master password.',
+                  'Choose a new password for your account.',
                   style: Theme.of(context).textTheme.bodyMedium
                       ?.copyWith(color: AppColors.onSurfaceVariant),
                 ),
                 const SizedBox(height: 28),
                 Text(
-                  'Reset Token',
-                  style: Theme.of(context).textTheme.labelMedium,
-                ),
-                const SizedBox(height: 6),
-                TextFormField(
-                  key: const Key('reset_token_input'),
-                  controller: _tokenController,
-                  decoration: const InputDecoration(
-                    hintText: 'Paste JWT reset token',
-                    prefixIcon: Icon(Icons.key_rounded),
-                  ),
-                  validator: (val) {
-                    if (val == null || val.trim().isEmpty) {
-                      return 'Please provide the reset token.';
-                    }
-                    return null;
-                  },
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  'New Master Password',
+                  'New Password',
                   style: Theme.of(context).textTheme.labelMedium,
                 ),
                 const SizedBox(height: 6),

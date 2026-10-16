@@ -38,7 +38,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
               final success = await ref
                   .read(blockedUsersNotifierProvider.notifier)
                   .unblock(user.blockedUserId);
-              if (mounted) {
+              if (context.mounted) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text(
@@ -66,7 +66,12 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
       body: blockedState.isLoading
           ? const Center(child: CircularProgressIndicator())
           : blockedState.error != null
-          ? Center(child: Text('Error: ${blockedState.error}'))
+          ? const Center(
+              child: Text(
+                'Could not load blocked contacts. Please try again.',
+                style: TextStyle(color: AppTheme.error),
+              ),
+            )
           : blockedState.blockedUsers.isEmpty
           ? const Center(
               child: Column(

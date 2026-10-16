@@ -72,7 +72,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Set up your direct communication handle and linked contact channels.',
+                  'Tell us a bit about yourself.',
                   style: Theme.of(context).textTheme.bodyMedium
                       ?.copyWith(color: AppColors.onSurfaceVariant),
                 ),
@@ -170,7 +170,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'Security Anchor: Your phone number and email are permanently linked after verification.',
+                          "Your phone number and email can't be changed after account creation.",
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: AppColors.onSurfaceVariant,

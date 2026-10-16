@@ -413,6 +413,39 @@ void main() {
         'failed',
       );
     });
+
+    test('deletes a message and preserves the tombstone locally', () async {
+      final first = _message(sequence: 1, id: 'message-1', senderId: 'user-1');
+      final second = _message(sequence: 2, id: 'message-2', senderId: 'user-1');
+      final repository = _FakeMessageRepository()..messages = [first, second];
+      final container = _createContainer(repository, _FakeWsService());
+      addTearDown(container.dispose);
+      final notifier = container.read(messageNotifierProvider.notifier);
+      await notifier.initConversation('conversation-1');
+
+      await notifier.deleteMessage('conversation-1', 'message-1');
+
+      expect(repository.deletedMessageIds, ['message-1']);
+      final cached = repository.cachedMessages.last;
+      expect(cached.id, 'message-1');
+      expect(cached.isDeleted, isTrue);
+      expect(cached.body, '[This message was deleted]');
+
+      final messages = container
+          .read(messageNotifierProvider)['conversation-1']!
+          .messages;
+      final deleted = messages.firstWhere(
+        (message) => message.id == 'message-1',
+      );
+      expect(deleted.isDeleted, isTrue);
+      expect(deleted.body, '[This message was deleted]');
+      expect(deleted.deletedAt, isNotNull);
+
+      final untouched = messages.firstWhere(
+        (message) => message.id == 'message-2',
+      );
+      expect(untouched.isDeleted, isFalse);
+    });
   });
 }
 
@@ -487,6 +520,8 @@ class _FakeMessageRepository extends MessageRepository {
   final Completer<void> catchupRequested = Completer<void>();
   final List<int?> requestedAfterSequences = [];
   final List<String> pendingQueue = <String>[];
+  final List<String> deletedMessageIds = <String>[];
+  final List<MessageModel> cachedMessages = <MessageModel>[];
 
   @override
   Future<({List<MessageModel> items, bool hasMore, int? lastSequence})>
@@ -606,6 +641,22 @@ class _FakeMessageRepository extends MessageRepository {
     required String conversationId,
     required String messageId,
   }) async => messages.firstWhere((message) => message.id == messageId);
+
+  @override
+  Future<void> deleteMessage({
+    required String conversationId,
+    required String messageId,
+  }) async {
+    deletedMessageIds.add(messageId);
+  }
+
+  @override
+  Future<void> cacheMessages({
+    required String conversationId,
+    required List<MessageModel> messages,
+  }) async {
+    cachedMessages.addAll(messages);
+  }
 
   @override
   Future<void> markRead({

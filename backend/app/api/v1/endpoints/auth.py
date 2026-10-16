@@ -50,7 +50,11 @@ def verify_otp(
 ) -> OTPVerifyResponse:
     """Verify email authorization OTP for registration or password recovery."""
     return AuthService.verify_otp(
-        db, email=req.email, plain_otp=req.otp, purpose=req.purpose
+        db,
+        email=req.email,
+        plain_otp=req.otp,
+        purpose=req.purpose,
+        phone=req.phone,
     )
 
 
@@ -60,7 +64,9 @@ async def resend_otp(
     db: Annotated[DbSession, Depends(get_db)],
 ) -> OTPResponse:
     """Resend a new authorization code with 60-second cooldown and hourly limit."""
-    return await AuthService.resend_otp(db, email=req.email, purpose=req.purpose)
+    return await AuthService.resend_otp(
+        db, email=req.email, purpose=req.purpose, phone=req.phone
+    )
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -106,8 +112,13 @@ async def forgot_password(
     req: ForgotPasswordRequest,
     db: Annotated[DbSession, Depends(get_db)],
 ) -> MessageResponse:
-    """Request password reset authorization code via email."""
-    return await AuthService.forgot_password(db, email=req.email)
+    """Request password reset authorization code via the user's registered email."""
+    if not req.email and not req.phone:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Please provide your registered email or phone number.",
+        )
+    return await AuthService.forgot_password(db, email=req.email, phone=req.phone)
 
 
 @router.post("/reset-password", response_model=MessageResponse)
@@ -125,6 +136,7 @@ def reset_password(
 def change_password(
     req: ChangePasswordRequest,
     current_user: Annotated[User, Depends(get_current_user)],
+    session_id: Annotated[str, Depends(get_current_session_id)],
     db: Annotated[DbSession, Depends(get_db)],
 ) -> MessageResponse:
     """Change password for the current authenticated user."""
@@ -133,6 +145,7 @@ def change_password(
         user=current_user,
         current_password=req.current_password,
         new_password=req.new_password,
+        current_session_id=session_id,
     )
 
 

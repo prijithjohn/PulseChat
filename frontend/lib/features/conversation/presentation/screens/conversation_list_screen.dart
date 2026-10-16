@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -33,6 +34,7 @@ class _ConversationListScreenState
     super.dispose();
   }
 
+  // ignore: unused_element
   void _showNewChatBottomSheet(BuildContext context) {
     final phoneController = TextEditingController();
     bool isSubmitting = false;
@@ -189,7 +191,7 @@ class _ConversationListScreenState
                                   targetPhone: rawPhone,
                                 );
 
-                            if (!mounted) return;
+                            if (!context.mounted) return;
 
                             if (conv != null) {
                               Navigator.pop(modalCtx);
@@ -272,7 +274,7 @@ class _ConversationListScreenState
                 final success = await ref
                     .read(conversationListProvider.notifier)
                     .deleteConversation(conv.id);
-                if (mounted && success) {
+                if (context.mounted && success) {
                   ScaffoldMessenger.of(context).showSnackBar(
                     const SnackBar(content: Text('Conversation removed.')),
                   );
@@ -322,35 +324,36 @@ class _ConversationListScreenState
               ),
             ),
             const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: AppTheme.tertiary.withOpacity(0.15),
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 6,
-                    height: 6,
-                    decoration: const BoxDecoration(
-                      color: AppTheme.tertiary,
-                      shape: BoxShape.circle,
+            if (kDebugMode)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: AppTheme.tertiary.withValues(alpha: 0.15),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: const BoxDecoration(
+                        color: AppTheme.tertiary,
+                        shape: BoxShape.circle,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 4),
-                  const Text(
-                    'WS LIVE',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.tertiary,
+                    const SizedBox(width: 4),
+                    const Text(
+                      'WS LIVE',
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.tertiary,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
           ],
         ),
         actions: [
@@ -387,51 +390,55 @@ class _ConversationListScreenState
       ),
       body: Column(
         children: [
-          // Live Telemetry & Connectivity Pill
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(16),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Row(
-                    children: [
-                      Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppTheme.tertiary,
-                          shape: BoxShape.circle,
+          // Live Telemetry & Connectivity Pill (debug only)
+          if (kDebugMode)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: AppTheme.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Row(
+                      children: [
+                        Container(
+                          width: 8,
+                          height: 8,
+                          decoration: const BoxDecoration(
+                            color: AppTheme.tertiary,
+                            shape: BoxShape.circle,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        'Session: Authenticated & Connected',
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.w500,
-                          color: AppTheme.onSurfaceVariant,
+                        const SizedBox(width: 6),
+                        Text(
+                          'Session: Authenticated & Connected',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: AppTheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
-                  ),
-                  Text(
-                    '1-to-1 Foundation',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                      color: AppTheme.secondary,
+                      ],
                     ),
-                  ),
-                ],
+                    Text(
+                      '1-to-1 Foundation',
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.secondary,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
 
           // Search Field
           Padding(
@@ -481,11 +488,6 @@ class _ConversationListScreenState
                     filter: ConversationFilter.unread,
                     current: state.filter,
                   ),
-                  _buildFilterTab(
-                    label: 'Offline Cache',
-                    filter: ConversationFilter.offline,
-                    current: state.filter,
-                  ),
                 ],
               ),
             ),
@@ -509,7 +511,7 @@ class _ConversationListScreenState
         foregroundColor: Colors.white,
         icon: const Icon(Icons.chat),
         label: const Text('New Chat'),
-        onPressed: () => _showNewChatBottomSheet(context),
+        onPressed: () => context.push('/discovery'),
       ),
     );
   }
@@ -534,7 +536,7 @@ class _ConversationListScreenState
             boxShadow: isSelected
                 ? [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
+                      color: Colors.black.withValues(alpha: 0.04),
                       blurRadius: 4,
                       offset: const Offset(0, 1),
                     ),
@@ -614,9 +616,11 @@ class _ConversationListScreenState
                 ),
               ),
               const SizedBox(height: 16),
-              const Text(
-                'All Caught Up',
-                style: TextStyle(
+              Text(
+                state.filter == ConversationFilter.unread
+                    ? 'All Caught Up'
+                    : 'No Conversations Yet',
+                style: const TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                   color: AppTheme.onSurface,
@@ -626,18 +630,19 @@ class _ConversationListScreenState
               Text(
                 state.filter == ConversationFilter.unread
                     ? 'No unread conversation threads.'
-                    : 'No conversations found. Tap New Chat or Discover People to start messaging.',
+                    : 'Start a chat with someone you know to begin messaging.',
                 textAlign: TextAlign.center,
-                style: TextStyle(
+                style: const TextStyle(
                   fontSize: 13,
                   color: AppTheme.onSurfaceVariant,
                 ),
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
+                key: const Key('start_chat_btn'),
                 onPressed: () => context.push('/discovery'),
-                icon: const Icon(Icons.person_search, size: 16),
-                label: const Text('Discover Contacts'),
+                icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                label: const Text('Start a chat'),
                 style: ElevatedButton.styleFrom(
                   minimumSize: const Size(160, 40),
                 ),
@@ -698,7 +703,7 @@ class _ConversationListScreenState
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.02),
+                    color: Colors.black.withValues(alpha: 0.02),
                     blurRadius: 4,
                     offset: const Offset(0, 1),
                   ),

@@ -91,7 +91,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 const SizedBox(height: 4),
                 Center(
                   child: Text(
-                    'Authenticate your permanent cryptographic device link.',
+                    'Sign in to your PulseChat account.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium
                         ?.copyWith(color: AppColors.onSurfaceVariant),
@@ -190,7 +190,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           children: [
                             Flexible(
                               child: Text(
-                                'Authenticate & Connect',
+                                'Sign In',
                                 textAlign: TextAlign.center,
                               ),
                             ),
@@ -206,7 +206,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
-                        "Don't have an identity yet?",
+                        "Don't have an account yet?",
                         style: Theme.of(context).textTheme.bodyMedium,
                       ),
                       TextButton(
