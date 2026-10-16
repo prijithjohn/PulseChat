@@ -48,6 +48,8 @@ class CallScreen extends ConsumerWidget {
     String subtitleText;
     if (isCalling) {
       subtitleText = 'Calling...';
+    } else if (callState.status == CallStatus.reconnecting) {
+      subtitleText = 'Reconnecting...';
     } else if (isConnecting) {
       subtitleText = 'Connecting...';
     } else if (isActive) {
@@ -87,17 +89,24 @@ class CallScreen extends ConsumerWidget {
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
                             colors: isVideo
-                                ? [const Color(0xFF8B5CF6), const Color(0xFF6366F1)]
-                                : [const Color(0xFF3B82F6), const Color(0xFF06B6D4)],
+                                ? [
+                                    const Color(0xFF8B5CF6),
+                                    const Color(0xFF6366F1),
+                                  ]
+                                : [
+                                    const Color(0xFF3B82F6),
+                                    const Color(0xFF06B6D4),
+                                  ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
                           boxShadow: [
                             BoxShadow(
-                              color: (isVideo
-                                      ? const Color(0xFF8B5CF6)
-                                      : const Color(0xFF3B82F6))
-                                  .withValues(alpha: 0.3),
+                              color:
+                                  (isVideo
+                                          ? const Color(0xFF8B5CF6)
+                                          : const Color(0xFF3B82F6))
+                                      .withValues(alpha: 0.3),
                               blurRadius: 30,
                               spreadRadius: 6,
                             ),
@@ -135,6 +144,29 @@ class CallScreen extends ConsumerWidget {
                           fontWeight: FontWeight.w500,
                         ),
                       ),
+                      if (isActive && callState.showDurationWarning) ...[
+                        const SizedBox(height: 16),
+                        Container(
+                          constraints: const BoxConstraints(maxWidth: 360),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 16,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF854D0E),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: const Text(
+                            'This call has reached 45 minutes. It will stay connected until someone ends it.',
+                            textAlign: TextAlign.center,
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -172,13 +204,13 @@ class CallScreen extends ConsumerWidget {
             right: 0,
             child: SafeArea(
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 12,
+                ),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [
-                      Colors.black87,
-                      Colors.transparent,
-                    ],
+                    colors: [Colors.black87, Colors.transparent],
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
                   ),
@@ -186,8 +218,11 @@ class CallScreen extends ConsumerWidget {
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(Icons.keyboard_arrow_down_rounded,
-                          color: Colors.white, size: 30),
+                      icon: const Icon(
+                        Icons.keyboard_arrow_down_rounded,
+                        color: Colors.white,
+                        size: 30,
+                      ),
                       onPressed: () {
                         if (context.canPop()) {
                           context.pop();
@@ -231,7 +266,10 @@ class CallScreen extends ConsumerWidget {
             bottom: 0,
             child: SafeArea(
               child: Container(
-                padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 20),
+                padding: const EdgeInsets.symmetric(
+                  vertical: 24,
+                  horizontal: 20,
+                ),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [

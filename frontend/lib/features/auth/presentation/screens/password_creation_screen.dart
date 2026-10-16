@@ -109,17 +109,27 @@ class _PasswordCreationScreenState
 
     if (!mounted) return;
 
-    if (res != null) {
+    final registeredEmail = res?['email'];
+    if (res?['status'] == 'pending_verification' &&
+        registeredEmail is String &&
+        registeredEmail.isNotEmpty) {
       // Navigate to OTP Verification Screen (Step 3 of 3)
       context.push(
         '/verify-otp',
-        extra: {'email': email, 'purpose': 'registration'},
+        extra: {
+          'email': registeredEmail,
+          'purpose': 'registration',
+          'expires_in': res?['expires_in'],
+          'resend_cooldown': res?['resend_cooldown'],
+        },
       );
     } else {
       final error = ref.read(authNotifierProvider).errorMessage;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error ?? 'Registration failed. Please try again.'),
+          content: Text(
+            error ?? 'Registration could not start email verification.',
+          ),
           backgroundColor: AppColors.error,
         ),
       );
@@ -189,8 +199,10 @@ class _PasswordCreationScreenState
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Text(
                     'Complexity Assessment',
@@ -290,7 +302,12 @@ class _PasswordCreationScreenState
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text('Create Account & Verify Email'),
+                          Flexible(
+                            child: Text(
+                              'Create Account & Verify Email',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                           SizedBox(width: 8),
                           Icon(Icons.arrow_forward_rounded, size: 18),
                         ],
@@ -305,6 +322,7 @@ class _PasswordCreationScreenState
 
   Widget _buildCheckItem(String text, bool isMet) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
           isMet
@@ -314,10 +332,12 @@ class _PasswordCreationScreenState
           size: 18,
         ),
         const SizedBox(width: 8),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: isMet ? AppColors.onSurface : AppColors.onSurfaceVariant,
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: isMet ? AppColors.onSurface : AppColors.onSurfaceVariant,
+            ),
           ),
         ),
       ],

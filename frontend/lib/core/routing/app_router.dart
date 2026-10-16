@@ -21,46 +21,28 @@ import '../../features/user/presentation/screens/blocked_users_screen.dart';
 import '../../features/user/presentation/screens/profile_screen.dart';
 import '../../features/user/presentation/screens/user_discovery_screen.dart';
 
+final rootScaffoldMessengerKey = GlobalKey<ScaffoldMessengerState>();
+
 final routerProvider = Provider<GoRouter>((ref) {
-  final authState = ref.watch(authNotifierProvider);
+  final authRefresh = ValueNotifier<int>(0);
+  ref.listen<AuthState>(authNotifierProvider, (previous, next) {
+    if (previous?.status != next.status) authRefresh.value++;
+  });
 
-  return GoRouter(
-    initialLocation: '/welcome',
+  final router = GoRouter(
+    refreshListenable: authRefresh,
+    initialLocation: '/session',
     redirect: (BuildContext context, GoRouterState state) {
-      final status = authState.status;
-      final location = state.matchedLocation;
-
-      final isAuthRoute =
-          location == '/welcome' ||
-          location == '/login' ||
-          location == '/register' ||
-          location == '/create-password' ||
-          location == '/verify-otp' ||
-          location == '/verified' ||
-          location == '/forgot-password' ||
-          location == '/reset-password';
-
-      // If authenticated, prevent staying on authentication pages
-      if (status == AuthStatus.authenticated) {
-        if (isAuthRoute) {
-          return '/';
-        }
-        return null;
-      }
-
-      // If unauthenticated or error, prevent accessing protected pages
-      if (status == AuthStatus.unauthenticated ||
-          status == AuthStatus.error ||
-          status == AuthStatus.initial) {
-        if (!isAuthRoute) {
-          return '/welcome';
-        }
-        return null;
-      }
-
-      return null;
+      return authRedirect(
+        ref.read(authNotifierProvider).status,
+        state.matchedLocation,
+      );
     },
     routes: [
+      GoRoute(
+        path: '/session',
+        builder: (context, state) => const _SessionRestoringScreen(),
+      ),
       GoRoute(
         path: '/welcome',
         builder: (context, state) => const WelcomeScreen(),
@@ -83,7 +65,14 @@ final routerProvider = Provider<GoRouter>((ref) {
           final extra = (state.extra as Map<String, dynamic>?) ?? {};
           final email = extra['email'] as String? ?? '';
           final purpose = extra['purpose'] as String? ?? 'registration';
-          return OtpVerificationScreen(email: email, purpose: purpose);
+          final expiresIn = extra['expires_in'] as int? ?? 300;
+          final resendCooldown = extra['resend_cooldown'] as int? ?? 60;
+          return OtpVerificationScreen(
+            email: email,
+            purpose: purpose,
+            expiresInSeconds: expiresIn,
+            resendCooldownSeconds: resendCooldown,
+          );
         },
       ),
       GoRoute(
@@ -142,4 +131,65 @@ final routerProvider = Provider<GoRouter>((ref) {
       ),
     ],
   );
+
+  ref.onDispose(() {
+    router.dispose();
+    authRefresh.dispose();
+  });
+  return router;
 });
+
+String? authRedirect(AuthStatus status, String location) {
+  if (status == AuthStatus.initial || status == AuthStatus.error) {
+    return location == '/session' ? null : '/session';
+  }
+
+  final isAuthRoute = {
+    '/session',
+    '/welcome',
+    '/login',
+    '/register',
+    '/create-password',
+    '/verify-otp',
+    '/verified',
+    '/forgot-password',
+    '/reset-password',
+  }.contains(location);
+
+  if (status == AuthStatus.authenticated) {
+    return isAuthRoute ? '/' : null;
+  }
+  if (status == AuthStatus.unauthenticated &&
+      (!isAuthRoute || location == '/session')) {
+    return '/welcome';
+  }
+  return null;
+}
+
+class _SessionRestoringScreen extends ConsumerWidget {
+  const _SessionRestoringScreen();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final authState = ref.watch(authNotifierProvider);
+    return Scaffold(
+      body: Center(
+        child: authState.status == AuthStatus.error
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('Unable to restore your session.'),
+                  const SizedBox(height: 12),
+                  FilledButton(
+                    onPressed: () => ref
+                        .read(authNotifierProvider.notifier)
+                        .checkAuthStatus(),
+                    child: const Text('Retry'),
+                  ),
+                ],
+              )
+            : const CircularProgressIndicator(),
+      ),
+    );
+  }
+}

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../../core/network/api_client.dart';
 import '../../../../core/storage/token_storage.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/message_repository.dart';
 import '../../data/ws_service.dart';
 import '../../domain/models/message_model.dart';
@@ -80,20 +81,51 @@ final messageNotifierProvider =
 // ──────────────────────────────────────────────────────────────────────────────
 
 class MessageNotifier extends Notifier<Map<String, MessageListState>> {
-  late final MessageRepository _repo;
+  MessageNotifier() : _repositoryOverride = null, _wsOverride = null;
+
+  MessageNotifier.forTesting({
+    required MessageRepository repository,
+    required WsService ws,
+  }) : _repositoryOverride = repository,
+       _wsOverride = ws;
+
+  final MessageRepository? _repositoryOverride;
+  final WsService? _wsOverride;
+  late MessageRepository _repo;
   WsService? _ws;
   StreamSubscription<Map<String, dynamic>>? _wsSub;
   final _uuid = const Uuid();
   final Map<String, int> _oldestSequence = {};
+  final Map<String, int> _latestSequence = {};
+  final Set<String> _activeConversations = {};
+  final Set<String> _loadedConversations = {};
+  Future<void>? _connectingWs;
+  int _wsGeneration = 0;
+  bool _wsConnected = false;
 
   @override
   Map<String, MessageListState> build() {
-    _repo = ref.watch(messageRepositoryProvider);
-    _connectWs();
+    _repo = _repositoryOverride ?? ref.watch(messageRepositoryProvider);
     ref.onDispose(() {
+      _wsGeneration++;
       _wsSub?.cancel();
       _ws?.dispose();
+      _ws = null;
     });
+
+    if (_wsOverride != null) {
+      _attachWebSocket(_wsOverride);
+      unawaited(_wsOverride.connect());
+    } else {
+      ref.listen(authNotifierProvider, (previous, next) {
+        if (next.isAuthenticated) {
+          _connectWs();
+        } else {
+          _disconnectWs();
+        }
+      });
+      if (ref.read(authNotifierProvider).isAuthenticated) _connectWs();
+    }
     return const {};
   }
 
@@ -113,13 +145,21 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
   // ── REST ─────────────────────────────────────────────────────────────────────
 
   Future<void> initConversation(String conversationId) async {
-    if (!state.containsKey(conversationId)) {
+    _activeConversations.add(conversationId);
+    if (!_loadedConversations.contains(conversationId)) {
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(isLoading: true),
       );
+      await loadMessages(conversationId);
+    } else {
+      await _syncMissedMessages(conversationId);
     }
-    await loadMessages(conversationId);
+    await _restorePendingOutgoingMessages(conversationId);
+  }
+
+  void leaveConversation(String conversationId) {
+    _activeConversations.remove(conversationId);
   }
 
   Future<void> loadMessages(String conversationId) async {
@@ -135,17 +175,52 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       if (result.items.isNotEmpty) {
         _oldestSequence[conversationId] = result.items.first.sequence;
       }
+      await _repo.cacheMessages(
+        conversationId: conversationId,
+        messages: result.items,
+      );
+      _loadedConversations.add(conversationId);
+      for (final message in result.items) {
+        _upsertMessage(conversationId, message);
+      }
+      final lastSequence = result.lastSequence;
+      if (lastSequence != null) {
+        _latestSequence.update(
+          conversationId,
+          (current) => current > lastSequence ? current : lastSequence,
+          ifAbsent: () => lastSequence,
+        );
+        if (_wsConnected &&
+            (_latestSequence[conversationId] ?? lastSequence) > lastSequence) {
+          unawaited(
+            _syncMissedMessages(conversationId, afterSequence: lastSequence),
+          );
+        }
+      }
       _updateConversationState(
         conversationId,
-        (s) => s.copyWith(
-          messages: result.items,
-          hasMore: result.hasMore,
-          isLoading: false,
-        ),
+        (s) => s.copyWith(hasMore: result.hasMore, isLoading: false),
       );
       _markInboundDelivered(conversationId, result.items);
-      _markRead(conversationId);
+      if (_activeConversations.contains(conversationId)) {
+        _markRead(conversationId);
+      }
     } on DioException catch (e) {
+      final cached = await _repo.loadCachedMessages(conversationId);
+      if (cached.isNotEmpty) {
+        for (final message in cached) {
+          _upsertMessage(conversationId, message);
+        }
+        _loadedConversations.add(conversationId);
+        _updateConversationState(
+          conversationId,
+          (s) => s.copyWith(
+            isLoading: false,
+            errorMessage: 'Showing cached messages while offline.',
+          ),
+        );
+        return;
+      }
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(
@@ -154,6 +229,21 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
         ),
       );
     } catch (_) {
+      final cached = await _repo.loadCachedMessages(conversationId);
+      if (cached.isNotEmpty) {
+        for (final message in cached) {
+          _upsertMessage(conversationId, message);
+        }
+        _loadedConversations.add(conversationId);
+        _updateConversationState(
+          conversationId,
+          (s) => s.copyWith(
+            isLoading: false,
+            errorMessage: 'Showing cached messages while offline.',
+          ),
+        );
+        return;
+      }
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(
@@ -242,29 +332,66 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
         clientMessageId: clientId,
         body: body.trim(),
       );
+      await _repo.removePendingOutgoingMessage(clientId);
       _upsertMessage(conversationId, sent, replaceClientId: clientId);
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(sendStatus: MessageSendStatus.idle),
       );
     } on DioException catch (e) {
-      final msg = _dioError(e, 'Failed to send message.');
+      if (_isPermanentSendFailure(e)) {
+        _updateConversationState(
+          conversationId,
+          (s) => s.copyWith(
+            messages: s.messages
+                .map(
+                  (m) => m.clientMessageId == clientId
+                      ? m.copyWith(status: 'failed')
+                      : m,
+                )
+                .toList(),
+            sendStatus: MessageSendStatus.error,
+            sendError: _dioError(e, 'Message could not be sent.'),
+          ),
+        );
+        return;
+      }
+      await _repo.enqueueOutgoingMessage(
+        conversationId: conversationId,
+        clientMessageId: clientId,
+        body: body.trim(),
+        currentUserId: currentUserId,
+      );
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(
           messages: s.messages
-              .where((m) => m.clientMessageId != clientId)
+              .map(
+                (m) => m.clientMessageId == clientId
+                    ? m.copyWith(status: 'queued')
+                    : m,
+              )
               .toList(),
           sendStatus: MessageSendStatus.error,
-          sendError: msg,
+          sendError: 'Offline. Message queued for retry.',
         ),
       );
     } catch (_) {
+      await _repo.enqueueOutgoingMessage(
+        conversationId: conversationId,
+        clientMessageId: clientId,
+        body: body.trim(),
+        currentUserId: currentUserId,
+      );
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(
           messages: s.messages
-              .where((m) => m.clientMessageId != clientId)
+              .map(
+                (m) => m.clientMessageId == clientId
+                    ? m.copyWith(status: 'queued')
+                    : m,
+              )
               .toList(),
           sendStatus: MessageSendStatus.error,
           sendError: 'Unexpected error. Please retry.',
@@ -294,15 +421,198 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
   // ── WebSocket ─────────────────────────────────────────────────────────────────
 
   Future<void> _connectWs() async {
+    if (_ws != null) return;
+    final pending = _connectingWs;
+    if (pending != null) return pending;
+    final generation = ++_wsGeneration;
+    final connection = _startWs(generation);
+    _connectingWs = connection;
+    try {
+      await connection;
+      if (_wsConnected) {
+        await _flushPendingOutgoingMessages();
+      }
+    } finally {
+      if (identical(_connectingWs, connection)) _connectingWs = null;
+    }
+  }
+
+  Future<void> _startWs(int generation) async {
     try {
       final token = await TokenStorage().getAccessToken();
-      if (token == null) return;
+      if (token == null || token.isEmpty || generation != _wsGeneration) return;
       final baseUrl = ApiClient.instance.options.baseUrl;
-      _ws = WsService(baseUrl, token);
-      _wsSub = _ws!.events.listen(_onWsEvent);
-      await _ws!.connect();
+      final service = WsService(
+        baseUrl,
+        token,
+        onConnected: _onWebSocketConnected,
+        onDisconnected: (_) => _wsConnected = false,
+        onAuthenticationFailed: _handleWebSocketAuthenticationFailure,
+      );
+      if (generation != _wsGeneration) {
+        service.dispose();
+        return;
+      }
+      _attachWebSocket(service);
+      await service.connect();
     } catch (_) {
-      // WS failure is non-fatal.
+      // REST history remains available while the socket retries or is unavailable.
+    }
+  }
+
+  void _attachWebSocket(WsService service) {
+    _ws = service;
+    service.onConnected = _onWebSocketConnected;
+    service.onDisconnected = (_) => _wsConnected = false;
+    service.onAuthenticationFailed = _handleWebSocketAuthenticationFailure;
+    _wsSub = service.events.listen(_onWsEvent, onError: (_) {});
+  }
+
+  void _disconnectWs({bool clearMessages = true}) {
+    _wsGeneration++;
+    _wsSub?.cancel();
+    _wsSub = null;
+    _ws?.dispose();
+    _ws = null;
+    _connectingWs = null;
+    _wsConnected = false;
+    if (clearMessages) {
+      _activeConversations.clear();
+      _loadedConversations.clear();
+      _latestSequence.clear();
+      _oldestSequence.clear();
+      state = const {};
+    }
+  }
+
+  void _onWebSocketConnected() {
+    _wsConnected = true;
+    unawaited(_recoverMissedMessages());
+    unawaited(_flushPendingOutgoingMessages());
+  }
+
+  Future<void> _handleWebSocketAuthenticationFailure() async {
+    await ref.read(authNotifierProvider.notifier).checkAuthStatus();
+    if (!ref.mounted) return;
+    if (ref.read(authNotifierProvider).isAuthenticated) {
+      _disconnectWs(clearMessages: false);
+      await _connectWs();
+    }
+  }
+
+  Future<void> _recoverMissedMessages() async {
+    for (final conversationId in _activeConversations.toList()) {
+      await _syncMissedMessages(conversationId);
+    }
+  }
+
+  Future<void> _flushPendingOutgoingMessages() async {
+    if (!_wsConnected) return;
+
+    final queued = await _repo.getPendingOutgoingMessages();
+    for (final item in queued) {
+      if (!_wsConnected) return;
+      if (ref.read(authNotifierProvider).user?.id != item.currentUserId) {
+        continue;
+      }
+      try {
+        final sent = await _repo.sendMessage(
+          conversationId: item.conversationId,
+          clientMessageId: item.clientMessageId,
+          body: item.body,
+        );
+        _upsertMessage(
+          item.conversationId,
+          sent,
+          replaceClientId: item.clientMessageId,
+        );
+        await _repo.removePendingOutgoingMessage(item.clientMessageId);
+      } on DioException catch (e) {
+        if (!_isPermanentSendFailure(e)) return;
+        await _repo.removePendingOutgoingMessage(item.clientMessageId);
+        _updateConversationState(item.conversationId, (s) {
+          final messages = s.messages
+              .map(
+                (message) => message.clientMessageId == item.clientMessageId
+                    ? message.copyWith(status: 'failed')
+                    : message,
+              )
+              .toList();
+          return s.copyWith(
+            messages: messages,
+            sendStatus: MessageSendStatus.error,
+            sendError: _dioError(e, 'Message could not be sent.'),
+          );
+        });
+      } catch (_) {
+        return;
+      }
+    }
+  }
+
+  Future<void> _restorePendingOutgoingMessages(String conversationId) async {
+    final userId = ref.read(authNotifierProvider).user?.id;
+    if (userId == null) return;
+
+    try {
+      final queued = await _repo.getPendingOutgoingMessages();
+      if (!ref.mounted || ref.read(authNotifierProvider).user?.id != userId) {
+        return;
+      }
+      for (final item in queued) {
+        if (item.conversationId != conversationId ||
+            item.currentUserId != userId ||
+            getConversationState(conversationId).messages.any(
+              (message) => message.clientMessageId == item.clientMessageId,
+            )) {
+          continue;
+        }
+        final messages = getConversationState(conversationId).messages;
+        final nextSequence = messages.isEmpty ? 1 : messages.last.sequence + 1;
+        _upsertMessage(
+          conversationId,
+          MessageModel(
+            id: 'optimistic-${item.clientMessageId}',
+            conversationId: item.conversationId,
+            senderId: item.currentUserId,
+            clientMessageId: item.clientMessageId,
+            sequence: nextSequence,
+            body: item.body,
+            status: 'queued',
+            createdAt: item.createdAt,
+          ),
+        );
+      }
+    } catch (_) {
+      // Keep server history usable if the local outbox cannot be read.
+    }
+  }
+
+  Future<void> _syncMissedMessages(
+    String conversationId, {
+    int? afterSequence,
+  }) async {
+    final lastSequence = afterSequence ?? _latestSequence[conversationId];
+    if (!_wsConnected || lastSequence == null) return;
+    var cursorSequence = lastSequence;
+
+    try {
+      while (_wsConnected) {
+        final result = await _repo.listMessages(
+          conversationId: conversationId,
+          limit: 100,
+          afterSequence: cursorSequence,
+        );
+        if (result.items.isEmpty) return;
+        for (final message in result.items) {
+          _upsertMessage(conversationId, message);
+        }
+        final nextSequence = result.items.last.sequence;
+        if (nextSequence <= cursorSequence || result.items.length < 100) return;
+        cursorSequence = nextSequence;
+      }
+    } catch (_) {
+      // A later reconnect or conversation entry retries the sequence catch-up.
     }
   }
 
@@ -312,11 +622,25 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
 
     if (type == 'message.created') {
       final msg = MessageModel.fromJson(payload);
+      final lastSequence = _latestSequence[msg.conversationId];
+      if (lastSequence != null && msg.sequence > lastSequence + 1) {
+        unawaited(
+          _syncMissedMessages(msg.conversationId, afterSequence: lastSequence),
+        );
+      }
       _upsertMessage(msg.conversationId, msg);
-      _repo
-          .markDelivered(conversationId: msg.conversationId, messageId: msg.id)
-          .ignore();
-      _markRead(msg.conversationId);
+      final currentUserId = ref.read(authNotifierProvider).user?.id;
+      if (msg.senderId != currentUserId) {
+        _repo
+            .markDelivered(
+              conversationId: msg.conversationId,
+              messageId: msg.id,
+            )
+            .ignore();
+        if (_activeConversations.contains(msg.conversationId)) {
+          _markRead(msg.conversationId);
+        }
+      }
     } else if (type == 'message.delivered') {
       final convId = payload['conversation_id'] as String?;
       final clientId = payload['client_message_id'] as String?;
@@ -337,7 +661,9 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       if (convId != null && lastReadSeq != null) {
         _updateConversationState(convId, (s) {
           final updated = s.messages.map((m) {
-            if (m.sequence <= lastReadSeq && m.status != 'read') {
+            if (m.senderId == ref.read(authNotifierProvider).user?.id &&
+                m.sequence <= lastReadSeq &&
+                m.status != 'read') {
               return m.copyWith(status: 'read');
             }
             return m;
@@ -397,13 +723,25 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
         list[idxByClient] = msg;
       } else {
         list.add(msg);
-        list.sort((a, b) => a.sequence.compareTo(b.sequence));
+      }
+      list.removeWhere(
+        (item) =>
+            item.clientMessageId == msg.clientMessageId && item.id != msg.id,
+      );
+      list.sort((a, b) => a.sequence.compareTo(b.sequence));
+      if (!msg.id.startsWith('optimistic-')) {
+        _latestSequence.update(
+          conversationId,
+          (current) => current > msg.sequence ? current : msg.sequence,
+          ifAbsent: () => msg.sequence,
+        );
       }
       return s.copyWith(messages: list);
     });
   }
 
   void _markRead(String conversationId) {
+    if (!_activeConversations.contains(conversationId)) return;
     final current = getConversationState(conversationId);
     if (current.messages.isEmpty) return;
     final maxSeq = current.messages.last.sequence;
@@ -411,8 +749,9 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
   }
 
   void _markInboundDelivered(String conversationId, List<MessageModel> msgs) {
+    final currentUserId = ref.read(authNotifierProvider).user?.id;
     for (final m in msgs) {
-      if (m.status == 'sent') {
+      if (m.status == 'sent' && m.senderId != currentUserId) {
         _repo
             .markDelivered(conversationId: conversationId, messageId: m.id)
             .ignore();
@@ -425,5 +764,14 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       return e.response?.data['detail'].toString() ?? fallback;
     }
     return fallback;
+  }
+
+  bool _isPermanentSendFailure(DioException error) {
+    final statusCode = error.response?.statusCode;
+    return statusCode != null &&
+        statusCode >= 400 &&
+        statusCode < 500 &&
+        statusCode != 408 &&
+        statusCode != 429;
   }
 }

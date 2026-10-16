@@ -6,6 +6,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
+from starlette.websockets import WebSocketDisconnect
 
 from app.db.session import SessionLocal
 from app.models.message import Message
@@ -102,6 +103,48 @@ class TestRealtimeMessaging1to1:
         assert m2["body"] == "Hey Alice!"
         assert m2["sequence"] == 2
         assert m2["sender_id"] == u2["user_id"]
+
+    def test_send_message_broadcasts_to_connected_recipient(self):
+        sender = create_verified_user_and_login()
+        recipient = create_verified_user_and_login()
+        conversation = client.post(
+            "/api/v1/conversations",
+            headers=sender["headers"],
+            json={"target_user_id": recipient["user_id"]},
+        ).json()
+        conversation_id = conversation["id"]
+
+        with client.websocket_connect(
+            f"/api/v1/ws?token={recipient['token']}"
+        ) as socket:
+            response = client.post(
+                f"/api/v1/conversations/{conversation_id}/messages",
+                headers=sender["headers"],
+                json={
+                    "client_message_id": str(uuid.uuid4()),
+                    "body": "Live message",
+                },
+            )
+
+            assert response.status_code == 201
+            event = socket.receive_json()
+
+        assert event["type"] == "message.created"
+        assert event["payload"]["conversation_id"] == conversation_id
+        assert event["payload"]["body"] == "Live message"
+
+    def test_websocket_rejects_revoked_session(self):
+        user = create_verified_user_and_login()
+        logout = client.post("/api/v1/auth/logout", headers=user["headers"])
+        assert logout.status_code == 200
+
+        with (
+            pytest.raises(WebSocketDisconnect) as disconnect,
+            client.websocket_connect(f"/api/v1/ws?token={user['token']}"),
+        ):
+            pass
+
+        assert disconnect.value.code == 4003
 
     def test_send_message_144_char_limit(self):
         u1 = create_verified_user_and_login()

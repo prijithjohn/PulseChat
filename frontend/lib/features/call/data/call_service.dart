@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -6,32 +8,34 @@ import 'package:uuid/uuid.dart';
 
 import '../../conversation/data/ws_service.dart';
 
-/// STUN server list used for ICE candidate gathering.
-const _kIceServers = [
-  {'urls': 'stun:stun.l.google.com:19302'},
-  {'urls': 'stun:stun1.l.google.com:19302'},
-];
-
 /// Encapsulates all WebRTC peer-connection and media-stream management.
 ///
 /// Signaling messages are sent over the existing [WsService] channel.
 /// Callers register [onRemoteStream], [onIceCandidate], and [onSignalingEvent]
 /// callbacks before calling [initiateCall] or [acceptIncomingOffer].
 class CallService {
-  CallService(this._ws);
+  CallService(this._ws, {required this._iceServers});
 
   final WsService _ws;
+  final List<Map<String, dynamic>> _iceServers;
   static const _uuid = Uuid();
 
   RTCPeerConnection? _pc;
   MediaStream? _localStream;
   MediaStream? _remoteStream;
+  final List<RTCIceCandidate> _pendingRemoteCandidates = [];
+  bool _remoteDescriptionReady = false;
+  String? _resumeSecret;
+  String? _pendingResumeRequestId;
 
   /// Fires when the remote video/audio track is ready.
   void Function(MediaStream)? onRemoteStream;
 
   /// Fires when a new local ICE candidate is gathered.
   void Function(RTCIceCandidate)? onIceCandidate;
+
+  /// Fires when the peer connection changes state.
+  void Function(RTCPeerConnectionState)? onConnectionState;
 
   // ─── Permissions ────────────────────────────────────────────────────────────
 
@@ -60,18 +64,60 @@ class CallService {
 
   MediaStream? get localStream => _localStream;
   MediaStream? get remoteStream => _remoteStream;
+  bool get isSignalingConnected => _ws.isConnected;
+
+  String _ensureResumeSecret() {
+    return _resumeSecret ??= base64Url
+        .encode(List<int>.generate(32, (_) => Random.secure().nextInt(256)))
+        .replaceAll('=', '');
+  }
+
+  Map<String, dynamic> createResumePayload({
+    required String callId,
+    required String conversationId,
+  }) {
+    return {
+      'call_id': callId,
+      'conversation_id': conversationId,
+      'resume_secret': _ensureResumeSecret(),
+      'resume_request_id': _pendingResumeRequestId ??= _uuid.v4(),
+    };
+  }
+
+  void sendResume({required String callId, required String conversationId}) {
+    _ws.send(
+      'call.resume',
+      createResumePayload(callId: callId, conversationId: conversationId),
+    );
+  }
+
+  void confirmResume() {
+    _pendingResumeRequestId = null;
+  }
+
+  void sendMediaConnected({
+    required String callId,
+    required String conversationId,
+  }) {
+    _ws.send('call.media_connected', {
+      'call_id': callId,
+      'conversation_id': conversationId,
+    });
+  }
 
   // ─── Peer Connection ─────────────────────────────────────────────────────────
 
   Future<RTCPeerConnection> _createPeerConnection() async {
-    final config = {
-      'iceServers': _kIceServers,
-      'sdpSemantics': 'unified-plan',
-    };
+    final config = {'iceServers': _iceServers, 'sdpSemantics': 'unified-plan'};
+    _remoteDescriptionReady = false;
     final pc = await createPeerConnection(config);
 
     pc.onIceCandidate = (candidate) {
       onIceCandidate?.call(candidate);
+    };
+
+    pc.onConnectionState = (state) {
+      onConnectionState?.call(state);
     };
 
     pc.onTrack = (event) {
@@ -101,9 +147,13 @@ class CallService {
     required String conversationId,
     required String targetUserId,
     required bool isVideo,
+    void Function(String callId)? onCallId,
   }) async {
     try {
       final callId = _uuid.v4();
+      final resumeSecret = _ensureResumeSecret();
+      _pendingRemoteCandidates.clear();
+      onCallId?.call(callId);
 
       // Initiate phase (server routes invite to peer)
       _ws.send('call.initiate', {
@@ -111,6 +161,7 @@ class CallService {
         'conversation_id': conversationId,
         'target_user_id': targetUserId,
         'is_video': isVideo,
+        'resume_secret': resumeSecret,
       });
 
       // Prepare media + connection
@@ -128,6 +179,7 @@ class CallService {
 
       return callId;
     } catch (e) {
+      await cleanupCall();
       return null;
     }
   }
@@ -140,47 +192,69 @@ class CallService {
     required String conversationId,
     required Map<String, dynamic> sdp,
   }) async {
-    try {
-      final pc = await _createPeerConnection();
+    final pc = _pc ?? await _createPeerConnection();
+    final remoteDesc = RTCSessionDescription(
+      sdp['sdp'] as String,
+      sdp['type'] as String,
+    );
+    await pc.setRemoteDescription(remoteDesc);
+    _remoteDescriptionReady = true;
+    await _drainRemoteCandidates();
 
-      final remoteDesc = RTCSessionDescription(
-        sdp['sdp'] as String,
-        sdp['type'] as String,
-      );
-      await pc.setRemoteDescription(remoteDesc);
+    final answer = await pc.createAnswer();
+    await pc.setLocalDescription(answer);
 
-      final answer = await pc.createAnswer();
-      await pc.setLocalDescription(answer);
+    _ws.send('call.answer', {
+      'call_id': callId,
+      'conversation_id': conversationId,
+      'sdp': {'type': answer.type, 'sdp': answer.sdp},
+    });
+  }
 
-      _ws.send('call.answer', {
-        'call_id': callId,
-        'conversation_id': conversationId,
-        'sdp': {'type': answer.type, 'sdp': answer.sdp},
-      });
-    } catch (_) {}
+  void sendAccept({required String callId, required String conversationId}) {
+    _ws.send('call.accept', {
+      'call_id': callId,
+      'conversation_id': conversationId,
+      'resume_secret': _ensureResumeSecret(),
+    });
   }
 
   /// Handle the remote SDP answer received from the peer.
   Future<void> handleRemoteAnswer(Map<String, dynamic> sdp) async {
-    try {
-      final desc = RTCSessionDescription(
-        sdp['sdp'] as String,
-        sdp['type'] as String,
-      );
-      await _pc?.setRemoteDescription(desc);
-    } catch (_) {}
+    final pc = _pc;
+    if (pc == null) throw StateError('Peer connection is not initialized.');
+    final desc = RTCSessionDescription(
+      sdp['sdp'] as String,
+      sdp['type'] as String,
+    );
+    await pc.setRemoteDescription(desc);
+    _remoteDescriptionReady = true;
+    await _drainRemoteCandidates();
   }
 
   /// Add a remote ICE candidate to the peer connection.
   Future<void> addRemoteIceCandidate(Map<String, dynamic> data) async {
-    try {
-      final candidate = RTCIceCandidate(
-        data['candidate'] as String,
-        data['sdp_mid'] as String?,
-        data['sdp_mline_index'] as int?,
-      );
-      await _pc?.addCandidate(candidate);
-    } catch (_) {}
+    final candidate = RTCIceCandidate(
+      data['candidate'] as String,
+      data['sdp_mid'] as String?,
+      data['sdp_mline_index'] as int?,
+    );
+    final pc = _pc;
+    if (pc == null || !_remoteDescriptionReady) {
+      _pendingRemoteCandidates.add(candidate);
+      return;
+    }
+    await pc.addCandidate(candidate);
+  }
+
+  Future<void> _drainRemoteCandidates() async {
+    final pc = _pc;
+    if (pc == null || !_remoteDescriptionReady) return;
+    final candidates = List<RTCIceCandidate>.of(_pendingRemoteCandidates);
+    _pendingRemoteCandidates.clear();
+    for (final candidate in candidates) {
+      await pc.addCandidate(candidate);
+    }
   }
 
   // ─── Call Controls ───────────────────────────────────────────────────────────
@@ -243,7 +317,7 @@ class CallService {
       'conversation_id': conversationId,
       'reason': reason,
     });
-    _cleanup();
+    unawaited(cleanupCall());
   }
 
   /// Hang up an active or outgoing call.
@@ -257,22 +331,30 @@ class CallService {
       'conversation_id': conversationId,
       'reason': reason,
     });
-    _cleanup();
+    unawaited(cleanupCall());
   }
 
   // ─── Cleanup ─────────────────────────────────────────────────────────────────
 
-  void _cleanup() {
-    _localStream?.getTracks().forEach((t) => t.stop());
-    _localStream?.dispose();
-    _localStream = null;
-
-    _remoteStream?.dispose();
-    _remoteStream = null;
-
-    _pc?.close();
+  Future<void> cleanupCall() async {
+    final peerConnection = _pc;
+    final localStream = _localStream;
+    final remoteStream = _remoteStream;
     _pc = null;
+    _localStream = null;
+    _remoteStream = null;
+    _pendingRemoteCandidates.clear();
+    _remoteDescriptionReady = false;
+    _resumeSecret = null;
+    _pendingResumeRequestId = null;
+
+    localStream?.getTracks().forEach((track) => track.stop());
+    if (localStream != null) await localStream.dispose();
+    if (remoteStream != null && remoteStream != localStream) {
+      await remoteStream.dispose();
+    }
+    await peerConnection?.close();
   }
 
-  void dispose() => _cleanup();
+  Future<void> dispose() => cleanupCall();
 }

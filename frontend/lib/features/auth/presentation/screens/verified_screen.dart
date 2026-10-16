@@ -89,3 +89,4 @@ class VerifiedScreen extends StatelessWidget {
     );
   }
 }
+

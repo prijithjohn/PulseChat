@@ -11,6 +11,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.block import UserBlock
+from app.models.push_notification import PushDeviceToken
 from app.models.session import Session
 from app.models.user import User
 from app.schemas.auth import MessageResponse, TokenResponse
@@ -309,6 +310,10 @@ class UserService:
         # Revoke all active sessions
         db.query(Session).filter(Session.user_id == user.id).update(
             {"is_revoked": True}
+        )
+        db.query(PushDeviceToken).filter(PushDeviceToken.user_id == user.id).update(
+            {"is_active": False, "updated_at": now},
+            synchronize_session=False,
         )
         db.commit()
 

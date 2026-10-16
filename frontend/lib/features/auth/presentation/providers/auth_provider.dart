@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../../core/network/api_client.dart';
 import '../../data/auth_repository.dart';
 import '../../domain/models/auth_state.dart';
 import '../../domain/models/user_model.dart';
@@ -14,35 +15,56 @@ final authNotifierProvider = NotifierProvider<AuthNotifier, AuthState>(() {
 
 class AuthNotifier extends Notifier<AuthState> {
   late final AuthRepository _repository;
+  int _operation = 0;
 
   @override
   AuthState build() {
     _repository = ref.watch(authRepositoryProvider);
-    // Check auth status on initialization
+    void onAuthenticationFailed() {
+      if (!ref.mounted) return;
+      _operation++;
+      state = AuthState.unauthenticated();
+    }
+
+    ApiClient.onAuthFailed = onAuthenticationFailed;
+    ref.onDispose(() {
+      if (ApiClient.onAuthFailed == onAuthenticationFailed) {
+        ApiClient.onAuthFailed = null;
+      }
+    });
     Future.microtask(() => checkAuthStatus());
     return AuthState.initial();
   }
 
   Future<void> checkAuthStatus() async {
+    final operation = ++_operation;
+    if (state.status != AuthStatus.authenticated) {
+      state = AuthState.initial();
+    }
     try {
       final user = await _repository.getMe();
+      if (operation != _operation) return;
       if (user != null) {
         state = AuthState.authenticated(user);
       } else {
         state = AuthState.unauthenticated();
       }
-    } catch (_) {
-      state = AuthState.unauthenticated();
+    } catch (error) {
+      if (operation != _operation) return;
+      state = AuthState.error('Could not restore your session: $error');
     }
   }
 
   Future<bool> login(String phone, String password) async {
+    final operation = ++_operation;
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
       final user = await _repository.login(phone: phone, password: password);
+      if (operation != _operation) return false;
       state = AuthState.authenticated(user);
       return true;
     } catch (e) {
+      if (operation != _operation) return false;
       state = AuthState.unauthenticated(errorMessage: e.toString());
       return false;
     }
@@ -77,7 +99,14 @@ class AuthNotifier extends Notifier<AuthState> {
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      await _repository.verifyOtp(email: email, otp: otp, purpose: purpose);
+      final response = await _repository.verifyOtp(
+        email: email,
+        otp: otp,
+        purpose: purpose,
+      );
+      if (response['status'] != 'verified') {
+        throw StateError('The verification response was invalid.');
+      }
       state = state.copyWith(isLoading: false);
       return true;
     } catch (e) {
@@ -86,28 +115,45 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<bool> resendOtp({
+  Future<Map<String, dynamic>?> resendOtp({
     required String email,
     String purpose = 'registration',
   }) async {
     state = state.copyWith(isLoading: true, errorMessage: null);
     try {
-      await _repository.resendOtp(email: email, purpose: purpose);
+      final response = await _repository.resendOtp(
+        email: email,
+        purpose: purpose,
+      );
+      if (response['status'] != 'sent') {
+        throw StateError('The resend response was invalid.');
+      }
       state = state.copyWith(isLoading: false);
-      return true;
+      return response;
     } catch (e) {
       state = state.copyWith(isLoading: false, errorMessage: e.toString());
-      return false;
+      return null;
     }
   }
 
   Future<void> logout() async {
+    final operation = ++_operation;
     state = state.copyWith(isLoading: true);
-    await _repository.logout();
-    state = AuthState.unauthenticated();
+    try {
+      await _repository.logout();
+      if (operation == _operation) state = AuthState.unauthenticated();
+    } catch (error) {
+      if (operation == _operation) {
+        state = state.copyWith(
+          isLoading: false,
+          errorMessage: error.toString(),
+        );
+      }
+    }
   }
 
   void setUser(UserModel user) {
+    _operation++;
     state = AuthState.authenticated(user);
   }
 

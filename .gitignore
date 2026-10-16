@@ -49,3 +49,7 @@ docs/requirements/
 docs/design/stitch/
 docs/prompts/
 docs/specifications/
+
+# Generated web build artifacts
+frontend/web/sqlite3.wasm
+frontend/web/drift_worker.js

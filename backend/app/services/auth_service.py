@@ -20,6 +20,7 @@ from app.core.security import (
     verify_password,
 )
 from app.models.otp import OTPRecord
+from app.models.push_notification import PushDeviceToken
 from app.models.session import Session
 from app.models.user import User
 from app.schemas.auth import (
@@ -38,7 +39,7 @@ class AuthService:
     """Core Authentication and Session Management Service."""
 
     @staticmethod
-    def register_user(db: DbSession, user_in: UserCreate) -> OTPResponse:
+    async def register_user(db: DbSession, user_in: UserCreate) -> OTPResponse:
         now = datetime.now(timezone.utc)
         normalized_email = user_in.email.lower().strip()
         normalized_phone = user_in.phone.strip()
@@ -128,7 +129,13 @@ class AuthService:
         db.commit()
 
         # 5. Send OTP via email provider
-        email_service.send_otp(normalized_email, plain_otp, "registration")
+        delivered = await email_service.send_otp(normalized_email, plain_otp, "registration")
+        if not delivered:
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to send the verification code. Please check email delivery configuration and try again.",
+            )
 
         return OTPResponse(
             status="pending_verification",
@@ -231,7 +238,7 @@ class AuthService:
         return OTPVerifyResponse(status="verified", message="Verified successfully.")
 
     @staticmethod
-    def resend_otp(
+    async def resend_otp(
         db: DbSession, email: str, purpose: str = "registration"
     ) -> OTPResponse:
         now = datetime.now(timezone.utc)
@@ -306,7 +313,13 @@ class AuthService:
         db.add(new_record)
         db.commit()
 
-        email_service.send_otp(normalized_email, plain_otp, purpose)
+        delivered = await email_service.send_otp(normalized_email, plain_otp, purpose)
+        if not delivered:
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to send the verification code. Please check email delivery configuration and try again.",
+            )
 
         return OTPResponse(
             status="sent",
@@ -448,11 +461,18 @@ class AuthService:
         )
         if session:
             session.is_revoked = True
+            now = datetime.now(timezone.utc)
+            db.query(PushDeviceToken).filter(
+                PushDeviceToken.session_id == session.id
+            ).update(
+                {"is_active": False, "updated_at": now},
+                synchronize_session=False,
+            )
             db.commit()
         return MessageResponse(status="logged_out", message="Successfully logged out.")
 
     @staticmethod
-    def forgot_password(db: DbSession, email: str) -> MessageResponse:
+    async def forgot_password(db: DbSession, email: str) -> MessageResponse:
         normalized_email = email.lower().strip()
         user = (
             db.query(User)
@@ -462,7 +482,7 @@ class AuthService:
 
         # If user exists, trigger OTP generation
         if user:
-            AuthService.resend_otp(db, normalized_email, "password_reset")
+            await AuthService.resend_otp(db, normalized_email, "password_reset")
 
         # Always return generic success to avoid email account enumeration
         return MessageResponse(

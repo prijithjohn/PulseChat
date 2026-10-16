@@ -6,11 +6,13 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.core.security import (
+    decode_access_token,
     hash_password,
     verify_password,
 )
 from app.db.session import SessionLocal
 from app.models.otp import OTPRecord
+from app.models.session import Session as UserSession
 from app.services.email_service import DevMockEmailProvider
 from main import app
 
@@ -312,6 +314,13 @@ class TestAuthenticationFlow:
         tokens = res_login.json()
         access_token = tokens["access_token"]
         refresh_token = tokens["refresh_token"]
+        session_id = refresh_token.split(".", 1)[0]
+        assert decode_access_token(access_token)["jti"] == session_id
+        assert decode_access_token(access_token)["sub"] == tokens["user"]["id"]
+        with SessionLocal() as db:
+            stored_session = db.get(UserSession, session_id)
+            assert stored_session is not None
+            assert stored_session.user_id == tokens["user"]["id"]
 
         # Call protected endpoint /api/v1/auth/me
         res_me = client.get(
@@ -328,6 +337,7 @@ class TestAuthenticationFlow:
         assert res_refresh.status_code == 200
         new_access_token = res_refresh.json()["access_token"]
         assert new_access_token is not None
+        assert decode_access_token(new_access_token)["jti"] == session_id
 
         # Verify new access token works
         res_me_2 = client.get(

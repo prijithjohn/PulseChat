@@ -12,6 +12,9 @@ enum CallStatus {
   /// Both peers accepted; WebRTC negotiation in progress.
   connecting,
 
+  /// The peer connection dropped temporarily and may recover.
+  reconnecting,
+
   /// Call is live and media is flowing.
   active,
 
@@ -36,6 +39,7 @@ class CallState {
     this.isSpeakerOn = false,
     this.errorMessage,
     this.durationSeconds = 0,
+    this.stateVersion = 0,
   });
 
   final CallStatus status;
@@ -70,11 +74,17 @@ class CallState {
   /// Elapsed call time in seconds (incremented while [status] is [CallStatus.active]).
   final int durationSeconds;
 
+  /// Last authoritative server lifecycle version applied for this call.
+  final int stateVersion;
+
   bool get isIdle => status == CallStatus.idle;
   bool get isActive => status == CallStatus.active;
-  bool get isConnecting => status == CallStatus.connecting;
+  bool get isConnecting =>
+      status == CallStatus.connecting || status == CallStatus.reconnecting;
   bool get isIncoming => status == CallStatus.incoming;
   bool get isCalling => status == CallStatus.calling;
+  bool get showDurationWarning =>
+      durationSeconds >= const Duration(minutes: 45).inSeconds;
 
   CallState copyWith({
     CallStatus? status,
@@ -88,6 +98,7 @@ class CallState {
     bool? isSpeakerOn,
     String? errorMessage,
     int? durationSeconds,
+    int? stateVersion,
     bool clearError = false,
   }) {
     return CallState(
@@ -102,6 +113,7 @@ class CallState {
       isSpeakerOn: isSpeakerOn ?? this.isSpeakerOn,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
       durationSeconds: durationSeconds ?? this.durationSeconds,
+      stateVersion: stateVersion ?? this.stateVersion,
     );
   }
 }

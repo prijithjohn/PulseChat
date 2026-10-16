@@ -1,7 +1,10 @@
 import os
+from pathlib import Path
 from typing import Any
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
 
 
 class Settings(BaseSettings):
@@ -32,6 +35,21 @@ class Settings(BaseSettings):
     ENVIRONMENT: str = os.getenv("ENVIRONMENT", "development")
     DEV_MODE: bool = os.getenv("DEV_MODE", "true").lower() in ("true", "1", "yes")
 
+    # Push notification secrets are supplied by the deployment environment.
+    FCM_TOKEN_ENCRYPTION_KEY: str | None = os.getenv("FCM_TOKEN_ENCRYPTION_KEY", None)
+    FCM_SERVICE_ACCOUNT_FILE: str | None = os.getenv(
+        "FCM_SERVICE_ACCOUNT_FILE", os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
+    )
+
+    # SMTP email delivery for registration and password-reset OTPs
+    SMTP_HOST: str | None = os.getenv("SMTP_HOST", None)
+    SMTP_PORT: int = int(os.getenv("SMTP_PORT", "587"))
+    SMTP_USERNAME: str | None = os.getenv("SMTP_USERNAME", None)
+    SMTP_PASSWORD: str | None = os.getenv("SMTP_PASSWORD", None)
+    SMTP_FROM_EMAIL: str | None = os.getenv("SMTP_FROM_EMAIL", None)
+    SMTP_FROM_NAME: str = os.getenv("SMTP_FROM_NAME", "PulseChat")
+    SMTP_USE_TLS: bool = os.getenv("SMTP_USE_TLS", "true").lower() in ("true", "1", "yes")
+
     # WebRTC ICE & STUN/TURN Configuration
     STUN_SERVER_URL: str = os.getenv("STUN_SERVER_URL", "stun:stun.l.google.com:19302")
     TURN_SERVER_URL: str | None = os.getenv("TURN_SERVER_URL", None)
@@ -51,7 +69,7 @@ class Settings(BaseSettings):
         return servers
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=BACKEND_DIR / ".env",
         env_file_encoding="utf-8",
         case_sensitive=True,
         extra="ignore",

@@ -21,6 +21,9 @@ if config.config_file_name is not None:
 # Import the project's declarative Base so that autogenerate can reflect models.
 from app.db.base import Base
 
+# Ensure all model modules are imported so Base.metadata is populated.
+import app.models  # noqa: F401
+
 target_metadata = Base.metadata
 
 

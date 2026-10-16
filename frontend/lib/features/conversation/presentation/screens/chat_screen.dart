@@ -7,7 +7,6 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
-import '../../../call/domain/models/call_state.dart';
 import '../../../call/presentation/providers/call_provider.dart';
 import '../../domain/models/message_model.dart';
 import '../providers/conversation_provider.dart';
@@ -38,6 +37,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _messageNotifier = ref.read(messageNotifierProvider.notifier);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref
@@ -47,12 +47,30 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 
   @override
+  void didUpdateWidget(covariant ChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversationId == widget.conversationId) return;
+    ref
+        .read(messageNotifierProvider.notifier)
+        .leaveConversation(oldWidget.conversationId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(messageNotifierProvider.notifier)
+          .initConversation(widget.conversationId);
+    });
+  }
+
+  MessageNotifier? _messageNotifier;
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _typingTimer?.cancel();
+    _messageNotifier?.leaveConversation(widget.conversationId);
     _textController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
-    _typingTimer?.cancel();
     super.dispose();
   }
 
@@ -133,7 +151,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
         .firstOrNull;
     if (conv == null) return;
 
-    ref.read(callProvider.notifier).initiateCall(
+    ref
+        .read(callProvider.notifier)
+        .initiateCall(
           conversationId: widget.conversationId,
           targetUserId: conv.participant.id,
           targetUserName: conv.participant.name,
@@ -162,14 +182,6 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final participantName = conv?.participant.name ?? 'Chat';
     final participantPhone = conv?.participant.phone ?? '';
     final isActive = conv?.participant.isActive ?? true;
-
-    // Listen for incoming calls
-    ref.listen<CallState>(callProvider, (prev, next) {
-      if (next.status == CallStatus.incoming &&
-          next.conversationId == widget.conversationId) {
-        context.push('/incoming-call');
-      }
-    });
 
     // Auto-scroll when new messages arrive
     ref.listen<Map<String, MessageListState>>(messageNotifierProvider, (
@@ -955,32 +967,40 @@ class _MessageInputBarState extends State<_MessageInputBar> {
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: [
                   Expanded(
-                    child: TextField(
-                      controller: widget.controller,
-                      focusNode: widget.focusNode,
-                      maxLines: null,
-                      maxLength: 144,
-                      buildCounter: (
-                        _, {
-                        required currentLength,
-                        required isFocused,
-                        maxLength,
-                      }) => null, // hide default counter
-                      style: const TextStyle(
-                        color: AppTheme.onSurface,
-                        fontSize: 15,
+                    child: CallbackShortcuts(
+                      bindings: {
+                        const SingleActivator(LogicalKeyboardKey.enter):
+                            widget.onSend,
+                      },
+                      child: TextField(
+                        controller: widget.controller,
+                        focusNode: widget.focusNode,
+                        maxLines: null,
+                        maxLength: 144,
+                        buildCounter: (
+                          _, {
+                          required currentLength,
+                          required isFocused,
+                          maxLength,
+                        }) => null, // hide default counter
+                        style: const TextStyle(
+                          color: AppTheme.onSurface,
+                          fontSize: 15,
+                        ),
+                        decoration: const InputDecoration(
+                          hintText: 'Message',
+                          hintStyle: TextStyle(
+                            color: AppTheme.onSurfaceVariant,
+                          ),
+                          contentPadding: EdgeInsets.fromLTRB(16, 10, 8, 10),
+                          border: InputBorder.none,
+                          enabledBorder: InputBorder.none,
+                          focusedBorder: InputBorder.none,
+                          filled: false,
+                        ),
+                        onChanged: widget.onChanged,
+                        textInputAction: TextInputAction.newline,
                       ),
-                      decoration: const InputDecoration(
-                        hintText: 'Message',
-                        hintStyle: TextStyle(color: AppTheme.onSurfaceVariant),
-                        contentPadding: EdgeInsets.fromLTRB(16, 10, 8, 10),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                      ),
-                      onChanged: widget.onChanged,
-                      textInputAction: TextInputAction.newline,
                     ),
                   ),
                   // Char counter hint when near limit

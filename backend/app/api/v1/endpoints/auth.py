@@ -35,12 +35,12 @@ router = APIRouter()
 @router.post(
     "/register", response_model=OTPResponse, status_code=status.HTTP_201_CREATED
 )
-def register(
+async def register(
     user_in: UserCreate,
     db: Annotated[DbSession, Depends(get_db)],
 ) -> OTPResponse:
     """Register a new user identity and issue an email OTP verification code."""
-    return AuthService.register_user(db, user_in)
+    return await AuthService.register_user(db, user_in)
 
 
 @router.post("/verify-otp", response_model=OTPVerifyResponse)
@@ -55,12 +55,12 @@ def verify_otp(
 
 
 @router.post("/resend-otp", response_model=OTPResponse)
-def resend_otp(
+async def resend_otp(
     req: OTPResendRequest,
     db: Annotated[DbSession, Depends(get_db)],
 ) -> OTPResponse:
     """Resend a new authorization code with 60-second cooldown and hourly limit."""
-    return AuthService.resend_otp(db, email=req.email, purpose=req.purpose)
+    return await AuthService.resend_otp(db, email=req.email, purpose=req.purpose)
 
 
 @router.post("/login", response_model=TokenResponse)
@@ -102,12 +102,12 @@ def logout(
 
 
 @router.post("/forgot-password", response_model=MessageResponse)
-def forgot_password(
+async def forgot_password(
     req: ForgotPasswordRequest,
     db: Annotated[DbSession, Depends(get_db)],
 ) -> MessageResponse:
     """Request password reset authorization code via email."""
-    return AuthService.forgot_password(db, email=req.email)
+    return await AuthService.forgot_password(db, email=req.email)
 
 
 @router.post("/reset-password", response_model=MessageResponse)

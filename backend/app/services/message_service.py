@@ -1,7 +1,6 @@
-import asyncio
 from datetime import datetime, timezone
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
@@ -16,6 +15,7 @@ from app.schemas.message import (
     MessageReadResponse,
     MessageResponse,
 )
+from app.services.push_notification_service import PushNotificationService
 from app.services.user_service import UserService
 
 
@@ -48,6 +48,7 @@ class MessageService:
         conversation_id: str,
         sender_id: str,
         message_in: MessageCreate,
+        background_tasks: BackgroundTasks | None = None,
     ) -> MessageResponse:
         """Send and persist a 1-to-1 message with strictly monotonic sequencing."""
         # 1. Authorize sender participation
@@ -196,29 +197,29 @@ class MessageService:
             "read_at": None,
         }
 
-        # Schedule non-blocking async broadcast
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(
-                ws_manager.send_to_user(
-                    recipient_user.id, "message.created", msg_payload
-                )
+        if background_tasks is not None:
+            background_tasks.add_task(
+                ws_manager.send_to_user,
+                recipient_user.id,
+                "message.created",
+                msg_payload,
             )
             if is_recipient_online:
-                loop.create_task(
-                    ws_manager.send_to_user(
-                        sender_id,
-                        "message.delivered",
-                        {
-                            "conversation_id": conversation_id,
-                            "message_id": new_message.id,
-                            "client_message_id": new_message.client_message_id,
-                            "sequence": new_message.sequence,
-                        },
-                    )
+                background_tasks.add_task(
+                    ws_manager.send_to_user,
+                    sender_id,
+                    "message.delivered",
+                    {
+                        "conversation_id": conversation_id,
+                        "message_id": new_message.id,
+                        "client_message_id": new_message.client_message_id,
+                        "sequence": new_message.sequence,
+                    },
                 )
-        except RuntimeError:
-            pass  # No running event loop in synchronous context
+            background_tasks.add_task(
+                PushNotificationService.dispatch_message_notification,
+                new_message.id,
+            )
 
         return MessageResponse.model_validate(new_message)
 
@@ -285,6 +286,7 @@ class MessageService:
         conversation_id: str,
         reader_id: str,
         up_to_sequence: int | None = None,
+        background_tasks: BackgroundTasks | None = None,
     ) -> MessageReadResponse:
         """Mark inbound messages as read up to a specified server sequence."""
         reader_part = MessageService._get_participant(db, conversation_id, reader_id)
@@ -324,22 +326,17 @@ class MessageService:
         db.commit()
 
         # Notify sender via WebSocket
-        if sender_id:
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(
-                    ws_manager.send_to_user(
-                        sender_id,
-                        "message.read",
-                        {
-                            "conversation_id": conversation_id,
-                            "reader_id": reader_id,
-                            "last_read_sequence": up_to_sequence,
-                        },
-                    )
-                )
-            except RuntimeError:
-                pass
+        if sender_id and background_tasks is not None:
+            background_tasks.add_task(
+                ws_manager.send_to_user,
+                sender_id,
+                "message.read",
+                {
+                    "conversation_id": conversation_id,
+                    "reader_id": reader_id,
+                    "last_read_sequence": up_to_sequence,
+                },
+            )
 
         return MessageReadResponse(
             conversation_id=conversation_id,
@@ -353,6 +350,7 @@ class MessageService:
         conversation_id: str,
         message_id: str,
         recipient_id: str,
+        background_tasks: BackgroundTasks | None = None,
     ) -> MessageResponse:
         """Acknowledge receipt of a message and update status to delivered."""
         MessageService._get_participant(db, conversation_id, recipient_id)
@@ -379,22 +377,18 @@ class MessageService:
             db.refresh(msg)
 
             # Notify sender
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(
-                    ws_manager.send_to_user(
-                        msg.sender_id,
-                        "message.delivered",
-                        {
-                            "conversation_id": conversation_id,
-                            "message_id": msg.id,
-                            "client_message_id": msg.client_message_id,
-                            "sequence": msg.sequence,
-                        },
-                    )
+            if background_tasks is not None:
+                background_tasks.add_task(
+                    ws_manager.send_to_user,
+                    msg.sender_id,
+                    "message.delivered",
+                    {
+                        "conversation_id": conversation_id,
+                        "message_id": msg.id,
+                        "client_message_id": msg.client_message_id,
+                        "sequence": msg.sequence,
+                    },
                 )
-            except RuntimeError:
-                pass
 
         return MessageResponse.model_validate(msg)
 

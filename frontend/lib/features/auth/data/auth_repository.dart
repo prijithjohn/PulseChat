@@ -99,17 +99,24 @@ class AuthRepository {
   Future<void> logout() async {
     try {
       await _dio.post<Map<String, dynamic>>('/api/v1/auth/logout');
-    } catch (_) {
-      // Best effort remote revocation
-    } finally {
       await _tokenStorage.clearTokens();
+    } on DioException catch (error) {
+      if (error.response?.statusCode == 401) {
+        await _tokenStorage.clearTokens();
+        return;
+      }
+      rethrow;
     }
   }
 
   Future<UserModel?> getMe() async {
     try {
       final token = await _tokenStorage.getAccessToken();
-      if (token == null || token.isEmpty) return null;
+      final refreshToken = await _tokenStorage.getRefreshToken();
+      if ((token == null || token.isEmpty) &&
+          (refreshToken == null || refreshToken.isEmpty)) {
+        return null;
+      }
 
       final res = await _dio.get<Map<String, dynamic>>('/api/v1/auth/me');
       if (res.data != null) {

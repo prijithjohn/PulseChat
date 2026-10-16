@@ -10,28 +10,58 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 /// the provider that owns this service.
 class WsService {
   final String _wsUrl;
+  void Function()? onConnected;
+  void Function(Object? error)? onDisconnected;
+  void Function()? onAuthenticationFailed;
+  void Function()? onReconnectExhausted;
+  final Duration reconnectBaseDelay;
+  final Duration reconnectMaxDelay;
+  final int maxReconnectAttempts;
+  final WebSocketChannel Function(Uri uri) _channelFactory;
   WebSocketChannel? _channel;
+  StreamSubscription<dynamic>? _channelSubscription;
   final _controller = StreamController<Map<String, dynamic>>.broadcast();
+  Timer? _reconnectTimer;
+  int _reconnectAttempt = 0;
+  bool _connecting = false;
+  bool _connected = false;
   bool _disposed = false;
+  bool _authenticationRejected = false;
+  bool _reconnectExhausted = false;
 
-  WsService(String baseUrl, String token) : _wsUrl = _toWsUrl(baseUrl, token);
+  WsService(
+    String baseUrl,
+    String token, {
+    this.onConnected,
+    this.onDisconnected,
+    this.onAuthenticationFailed,
+    this.onReconnectExhausted,
+    this.reconnectBaseDelay = const Duration(milliseconds: 500),
+    this.reconnectMaxDelay = const Duration(seconds: 30),
+    this.maxReconnectAttempts = 5,
+    WebSocketChannel Function(Uri uri)? channelFactory,
+  }) : _wsUrl = _toWsUrl(baseUrl, token),
+       _channelFactory = channelFactory ?? WebSocketChannel.connect;
 
   static String _toWsUrl(String baseUrl, String token) {
     final wsBase = baseUrl
         .replaceFirst('https://', 'wss://')
         .replaceFirst('http://', 'ws://');
-    return '$wsBase/ws?token=${Uri.encodeComponent(token)}';
+    return '$wsBase/api/v1/ws?token=${Uri.encodeComponent(token)}';
   }
 
   Stream<Map<String, dynamic>> get events => _controller.stream;
+  bool get isConnected => _connected;
 
   /// Connect (or re-connect) to the WebSocket endpoint.
   Future<void> connect() async {
-    if (_disposed) return;
+    if (_disposed || _authenticationRejected || _connecting || _connected) return;
+    _connecting = true;
+    WebSocketChannel? channel;
     try {
-      _channel?.sink.close();
-      _channel = WebSocketChannel.connect(Uri.parse(_wsUrl));
-      _channel!.stream.listen(
+      channel = _channelFactory(Uri.parse(_wsUrl));
+      _channel = channel;
+      _channelSubscription = channel.stream.listen(
         (raw) {
           if (_disposed) return;
           try {
@@ -39,17 +69,75 @@ class WsService {
             _controller.add(decoded);
           } catch (_) {}
         },
-        onError: (err) => _controller.addError(err),
-        onDone: () {
-          // Channel closed — caller decides whether to reconnect.
-        },
+        onError: (Object error) => _handleConnectionLost(channel!, error),
+        onDone: () => _handleConnectionLost(channel!, null),
         cancelOnError: false,
       );
-      // Kick off a ping to confirm connection
+      await channel.ready;
+      if (_disposed || !identical(channel, _channel)) return;
+      _connected = true;
+      _reconnectAttempt = 0;
+      _reconnectExhausted = false;
       _sendRaw({'type': 'ping', 'payload': {}});
+      onConnected?.call();
     } catch (e) {
-      _controller.addError(e);
+      if (channel != null) {
+        _handleConnectionLost(channel, e);
+      } else if (!_disposed) {
+        onDisconnected?.call(e);
+        _scheduleReconnect();
+      }
+    } finally {
+      _connecting = false;
+      if (!_disposed &&
+          !_authenticationRejected &&
+          !_connected &&
+          _channel == null &&
+          _reconnectTimer == null) {
+        _scheduleReconnect();
+      }
     }
+  }
+
+  void _handleConnectionLost(WebSocketChannel channel, Object? error) {
+    if (_disposed || !identical(channel, _channel)) return;
+    _channel = null;
+    _connected = false;
+    final subscription = _channelSubscription;
+    _channelSubscription = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    if (error != null) _controller.addError(error);
+    onDisconnected?.call(error);
+
+    if (channel.closeCode == 4001 || channel.closeCode == 4003) {
+      _authenticationRejected = true;
+      onAuthenticationFailed?.call();
+      return;
+    }
+    _scheduleReconnect();
+  }
+
+  void _scheduleReconnect() {
+    if (_disposed || _reconnectExhausted || _reconnectTimer != null) return;
+    if (_reconnectAttempt >= maxReconnectAttempts) {
+      _reconnectExhausted = true;
+      onReconnectExhausted?.call();
+      return;
+    }
+    var delay = reconnectBaseDelay;
+    for (var attempt = 0; attempt < _reconnectAttempt; attempt++) {
+      if (delay >= reconnectMaxDelay ~/ 2) {
+        delay = reconnectMaxDelay;
+        break;
+      }
+      delay *= 2;
+    }
+    if (delay > reconnectMaxDelay) delay = reconnectMaxDelay;
+    _reconnectAttempt++;
+    _reconnectTimer = Timer(delay, () {
+      _reconnectTimer = null;
+      unawaited(connect());
+    });
   }
 
   /// Send a JSON event to the backend WebSocket gateway.
@@ -58,6 +146,7 @@ class WsService {
   }
 
   void _sendRaw(Map<String, dynamic> data) {
+    if (!_connected) return;
     try {
       _channel?.sink.add(jsonEncode(data));
     } catch (_) {}
@@ -65,7 +154,15 @@ class WsService {
 
   void dispose() {
     _disposed = true;
-    _channel?.sink.close();
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+    final channel = _channel;
+    _channel = null;
+    _connected = false;
+    final subscription = _channelSubscription;
+    _channelSubscription = null;
+    if (subscription != null) unawaited(subscription.cancel());
+    unawaited(channel?.sink.close());
     _controller.close();
   }
 }

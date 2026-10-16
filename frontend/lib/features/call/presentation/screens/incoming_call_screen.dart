@@ -13,11 +13,14 @@ class IncomingCallScreen extends ConsumerWidget {
     final callState = ref.watch(callProvider);
 
     ref.listen<CallState>(callProvider, (prev, next) {
-      if (next.status == CallStatus.active || next.status == CallStatus.connecting) {
+      if (next.status == CallStatus.active ||
+          next.status == CallStatus.connecting) {
         if (next.conversationId != null) {
           context.pushReplacement('/call/${next.conversationId}');
         }
-      } else if (next.status == CallStatus.ended || next.status == CallStatus.idle) {
+      } else if (next.status == CallStatus.ended ||
+          next.status == CallStatus.idle ||
+          next.status == CallStatus.error) {
         if (context.canPop()) {
           context.pop();
         } else {
@@ -49,16 +52,20 @@ class IncomingCallScreen extends ConsumerWidget {
                       gradient: LinearGradient(
                         colors: isVideo
                             ? [const Color(0xFF8B5CF6), const Color(0xFF6366F1)]
-                            : [const Color(0xFF3B82F6), const Color(0xFF06B6D4)],
+                            : [
+                                const Color(0xFF3B82F6),
+                                const Color(0xFF06B6D4),
+                              ],
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: (isVideo
-                                  ? const Color(0xFF8B5CF6)
-                                  : const Color(0xFF3B82F6))
-                              .withValues(alpha: 0.35),
+                          color:
+                              (isVideo
+                                      ? const Color(0xFF8B5CF6)
+                                      : const Color(0xFF3B82F6))
+                                  .withValues(alpha: 0.35),
                           blurRadius: 30,
                           spreadRadius: 8,
                         ),
@@ -66,7 +73,9 @@ class IncomingCallScreen extends ConsumerWidget {
                     ),
                     child: Center(
                       child: Text(
-                        callerName.isNotEmpty ? callerName[0].toUpperCase() : '?',
+                        callerName.isNotEmpty
+                            ? callerName[0].toUpperCase()
+                            : '?',
                         style: const TextStyle(
                           fontSize: 48,
                           fontWeight: FontWeight.bold,
@@ -96,7 +105,9 @@ class IncomingCallScreen extends ConsumerWidget {
                       ),
                       const SizedBox(width: 6),
                       Text(
-                        isVideo ? 'Incoming Video Call...' : 'Incoming Voice Call...',
+                        isVideo
+                            ? 'Incoming Video Call...'
+                            : 'Incoming Voice Call...',
                         style: const TextStyle(
                           fontSize: 16,
                           color: Colors.white70,
@@ -120,7 +131,8 @@ class IncomingCallScreen extends ConsumerWidget {
                         color: const Color(0xFFEF4444),
                         shape: const CircleBorder(),
                         elevation: 6,
-                        shadowColor: const Color(0xFFEF4444).withValues(alpha: 0.5),
+                        shadowColor: const Color(0xFFEF4444)
+                            .withValues(alpha: 0.5),
                         child: InkWell(
                           customBorder: const CircleBorder(),
                           onTap: () {
@@ -156,7 +168,8 @@ class IncomingCallScreen extends ConsumerWidget {
                         color: const Color(0xFF10B981),
                         shape: const CircleBorder(),
                         elevation: 6,
-                        shadowColor: const Color(0xFF10B981).withValues(alpha: 0.5),
+                        shadowColor: const Color(0xFF10B981)
+                            .withValues(alpha: 0.5),
                         child: InkWell(
                           customBorder: const CircleBorder(),
                           onTap: () {
@@ -165,7 +178,9 @@ class IncomingCallScreen extends ConsumerWidget {
                           child: Padding(
                             padding: const EdgeInsets.all(20),
                             child: Icon(
-                              isVideo ? Icons.videocam_rounded : Icons.call_rounded,
+                              isVideo
+                                  ? Icons.videocam_rounded
+                                  : Icons.call_rounded,
                               size: 32,
                               color: Colors.white,
                             ),
