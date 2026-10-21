@@ -1,14 +1,20 @@
-# Environment/secrets
+# Environment and secrets
 .env
 .env.*
 !.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
 
-# Flutter/Dart
+# Flutter and Dart
 .dart_tool/
 build/
 .flutter-plugins
 .flutter-plugins-dependencies
 .pub-cache/
+coverage/
 
 # Python
 __pycache__/
@@ -20,32 +26,58 @@ env/
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
-*.db
+.coverage
+htmlcov/
 
-# Node/tooling if used
+# Node and tooling
 node_modules/
 
 # IDE
 .idea/
 .vscode/
+*.iml
 
-# Logs
+# Logs and runtime output
 *.log
 logs/
+log/
 
-# Secrets/certificates
+# Secrets and certificates
 secrets/
+credentials/
 *.pem
 *.key
 *.crt
-credentials/
 
-# OS files
+# Local databases and backups
+*.db
+*.sqlite
+*.sqlite3
+*.bak
+*.mdf
+*.ldf
+
+# Temporary files
+*.tmp
+*.temp
+*.swp
+*.old
+*~
+
+# Operating system files
 .DS_Store
 Thumbs.db
+Desktop.ini
 
-# Local documentation/reference material
+# Local documentation and reference material
 docs/requirements/
 docs/design/stitch/
 docs/prompts/
 docs/specifications/
+
+# Local archive of documentation
+docs/technical-documentation.zip
+
+# Generated web build artifacts
+frontend/web/sqlite3.wasm
+frontend/web/drift_worker.js

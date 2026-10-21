@@ -4,4 +4,7 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Debug-only: allow plain http:// and ws:// to the LAN dev backend.
+         Release builds keep the secure (HTTPS/WSS-only) default. -->
+    <application android:usesCleartextTraffic="true" />
 </manifest>

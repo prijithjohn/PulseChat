@@ -66,24 +66,26 @@ class _PasswordCreationScreenState
     return 'Weak';
   }
 
-  Color get _strengthColor {
-    if (_strengthScore >= 1.0) return AppColors.tertiaryFixedDim;
-    if (_strengthScore >= 0.75) return AppColors.secondary;
+  Color _strengthColor(ColorScheme scheme) {
+    if (_strengthScore >= 1.0) return successAccentFor(scheme);
+    if (_strengthScore >= 0.75) return scheme.secondary;
     if (_strengthScore >= 0.5) return Colors.orange;
-    return AppColors.error;
+    return scheme.error;
   }
 
   Future<void> _submitRegistration() async {
     final password = _passwordController.text;
     final confirm = _confirmController.text;
+    final colorScheme = Theme.of(context).colorScheme;
 
     if (_strengthScore < 0.5) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
             'Please choose a stronger password (at least 8 characters).',
+            style: TextStyle(color: colorScheme.onError),
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: colorScheme.error,
         ),
       );
       return;
@@ -91,9 +93,12 @@ class _PasswordCreationScreenState
 
     if (password != confirm) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Passwords do not match.'),
-          backgroundColor: AppColors.error,
+        SnackBar(
+          content: Text(
+            'Passwords do not match.',
+            style: TextStyle(color: colorScheme.onError),
+          ),
+          backgroundColor: colorScheme.error,
         ),
       );
       return;
@@ -109,18 +114,29 @@ class _PasswordCreationScreenState
 
     if (!mounted) return;
 
-    if (res != null) {
+    final registeredEmail = res?['email'];
+    if (res?['status'] == 'pending_verification' &&
+        registeredEmail is String &&
+        registeredEmail.isNotEmpty) {
       // Navigate to OTP Verification Screen (Step 3 of 3)
       context.push(
         '/verify-otp',
-        extra: {'email': email, 'purpose': 'registration'},
+        extra: {
+          'email': registeredEmail,
+          'purpose': 'registration',
+          'expires_in': res?['expires_in'],
+          'resend_cooldown': res?['resend_cooldown'],
+        },
       );
     } else {
       final error = ref.read(authNotifierProvider).errorMessage;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(error ?? 'Registration failed. Please try again.'),
-          backgroundColor: AppColors.error,
+          content: Text(
+            error ?? 'Registration could not start email verification.',
+            style: TextStyle(color: colorScheme.onError),
+          ),
+          backgroundColor: colorScheme.error,
         ),
       );
     }
@@ -129,6 +145,8 @@ class _PasswordCreationScreenState
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
+    final colorScheme = Theme.of(context).colorScheme;
+    final strengthColor = _strengthColor(colorScheme);
 
     return Scaffold(
       appBar: AppBar(
@@ -141,7 +159,7 @@ class _PasswordCreationScreenState
         title: Text(
           'STEP 2 OF 3',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: AppColors.secondary,
+            color: colorScheme.secondary,
             fontWeight: FontWeight.bold,
             letterSpacing: 1.2,
           ),
@@ -155,14 +173,14 @@ class _PasswordCreationScreenState
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Secure your vault',
+                'Create a password',
                 style: Theme.of(context).textTheme.headlineMedium,
               ),
               const SizedBox(height: 4),
               Text(
-                'Create an ultra-resilient master passphrase used for high-trust logins.',
+                'Choose a strong password to protect your account.',
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppColors.onSurfaceVariant),
+                    ?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 24),
               Text(
@@ -189,17 +207,19 @@ class _PasswordCreationScreenState
                 ),
               ),
               const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                spacing: 8,
+                runSpacing: 4,
                 children: [
                   Text(
-                    'Complexity Assessment',
+                    'Password strength',
                     style: Theme.of(context).textTheme.labelSmall,
                   ),
                   Text(
                     _strengthLabel,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: _strengthColor,
+                      color: strengthColor,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -211,8 +231,8 @@ class _PasswordCreationScreenState
                 child: LinearProgressIndicator(
                   value: _strengthScore,
                   minHeight: 6,
-                  backgroundColor: AppColors.surfaceContainerHigh,
-                  color: _strengthColor,
+                  backgroundColor: colorScheme.surfaceContainerHigh,
+                  color: strengthColor,
                 ),
               ),
               const SizedBox(height: 16),
@@ -243,14 +263,14 @@ class _PasswordCreationScreenState
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerLow,
+                  color: colorScheme.surfaceContainerLow,
                   borderRadius: BorderRadius.circular(16),
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'PASSPHRASE CHECKLIST',
+                      'PASSWORD REQUIREMENTS',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         letterSpacing: 1.0,
                         fontWeight: FontWeight.bold,
@@ -260,16 +280,19 @@ class _PasswordCreationScreenState
                     _buildCheckItem(
                       'At least 8 characters long',
                       _hasMinLength,
+                      colorScheme,
                     ),
                     const SizedBox(height: 6),
                     _buildCheckItem(
                       'Uppercase and lowercase letters',
                       _hasUpper && _hasLower,
+                      colorScheme,
                     ),
                     const SizedBox(height: 6),
                     _buildCheckItem(
                       'Number or special symbol',
                       _hasDigitOrSpecial,
+                      colorScheme,
                     ),
                   ],
                 ),
@@ -279,18 +302,23 @@ class _PasswordCreationScreenState
                 key: const Key('create_pass_submit_btn'),
                 onPressed: authState.isLoading ? null : _submitRegistration,
                 child: authState.isLoading
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: colorScheme.onSecondary,
                         ),
                       )
                     : const Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text('Create Account & Verify Email'),
+                          Flexible(
+                            child: Text(
+                              'Create Account & Verify Email',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
                           SizedBox(width: 8),
                           Icon(Icons.arrow_forward_rounded, size: 18),
                         ],
@@ -303,21 +331,24 @@ class _PasswordCreationScreenState
     );
   }
 
-  Widget _buildCheckItem(String text, bool isMet) {
+  Widget _buildCheckItem(String text, bool isMet, ColorScheme scheme) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Icon(
           isMet
               ? Icons.check_circle_rounded
               : Icons.radio_button_unchecked_rounded,
-          color: isMet ? AppColors.tertiaryFixedDim : AppColors.outline,
+          color: isMet ? successAccentFor(scheme) : scheme.outline,
           size: 18,
         ),
         const SizedBox(width: 8),
-        Text(
-          text,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-            color: isMet ? AppColors.onSurface : AppColors.onSurfaceVariant,
+        Expanded(
+          child: Text(
+            text,
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: isMet ? scheme.onSurface : scheme.onSurfaceVariant,
+            ),
           ),
         ),
       ],

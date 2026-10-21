@@ -8,8 +8,10 @@ class VerifiedScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: colorScheme.surface,
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
@@ -23,45 +25,45 @@ class VerifiedScreen extends StatelessWidget {
                     width: 80,
                     height: 80,
                     decoration: BoxDecoration(
-                      color: AppColors.tertiaryContainer,
+                      color: colorScheme.tertiaryContainer,
                       borderRadius: BorderRadius.circular(24),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.verified_user_rounded,
-                      color: AppColors.tertiaryFixedDim,
+                      color: successAccentFor(colorScheme),
                       size: 44,
                     ),
                   ),
                   const SizedBox(height: 24),
                   Text(
-                    'Identity Established',
+                    "You're all set!",
                     style: Theme.of(context).textTheme.headlineLarge,
                   ),
                   const SizedBox(height: 8),
                   Text(
-                    'Your email and phone have been securely bound to your cryptographic Pulse identity.',
+                    'Your account has been verified. Welcome to PulseChat.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.onSurfaceVariant),
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                   const SizedBox(height: 24),
                   Container(
                     padding: const EdgeInsets.all(16),
                     decoration: BoxDecoration(
-                      color: AppColors.surfaceContainerLow,
+                      color: colorScheme.surfaceContainerLow,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Row(
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.lock_clock_rounded,
-                          color: AppColors.secondary,
+                          color: colorScheme.secondary,
                           size: 22,
                         ),
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Session Key Active: You may now log in to initiate end-to-end encrypted messaging.',
+                            'Your account is ready. Sign in to start chatting.',
                             style: Theme.of(context).textTheme.bodySmall,
                           ),
                         ),

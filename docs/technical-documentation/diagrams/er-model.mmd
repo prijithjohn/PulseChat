@@ -1,0 +1,123 @@
+erDiagram
+  USERS ||--o{ SESSIONS : "owns"
+  USERS ||--o{ OTP_RECORDS : "requests"
+  USERS ||--o{ CONVERSATION_PARTICIPANTS : "joins"
+  USERS ||--o{ MESSAGES : "sends"
+  USERS ||--o{ USER_BLOCKS : "blocks"
+  USERS ||--o{ USER_FAVOURITES : "owns"
+  USERS ||--o{ CALL_RECORDS : "caller or callee"
+  CONVERSATIONS ||--o{ CONVERSATION_PARTICIPANTS : "has"
+  CONVERSATIONS ||--o{ MESSAGES : "contains"
+  CONVERSATIONS ||--o{ CALL_RECORDS : "hosts"
+
+  USERS {
+    string id PK
+    string name
+    string email UK
+    string phone UK
+    string bio
+    string password_hash
+    boolean is_verified
+    boolean is_active
+    datetime created_at
+    datetime updated_at
+  }
+
+  SESSIONS {
+    string id PK
+    string user_id FK
+    string refresh_token_hash
+    string device_info
+    string ip_address
+    boolean is_revoked
+    datetime expires_at
+    datetime created_at
+    datetime last_used_at
+    string push_token_hash
+    text encrypted_push_token
+    string push_platform
+    boolean push_is_active
+    datetime push_registered_at
+    datetime push_last_seen_at
+  }
+
+  OTP_RECORDS {
+    string id PK
+    string user_id FK
+    string email
+    string purpose
+    string otp_hash
+    int attempts
+    int max_attempts
+    int resend_count
+    datetime last_sent_at
+    datetime expires_at
+    boolean is_verified
+    boolean is_used
+    datetime created_at
+  }
+
+  CONVERSATIONS {
+    string id PK
+    datetime created_at
+    datetime updated_at
+    datetime last_activity_at
+  }
+
+  CONVERSATION_PARTICIPANTS {
+    string id PK
+    string conversation_id FK
+    string user_id FK
+    datetime joined_at
+    datetime last_read_at
+    int unread_count
+    bigint cleared_sequence
+    boolean is_pinned
+    boolean is_archived
+    boolean is_deleted
+    datetime deleted_at
+  }
+
+  MESSAGES {
+    string id PK
+    string conversation_id FK
+    string sender_id FK
+    string client_message_id
+    bigint sequence
+    string body
+    string status
+    datetime created_at
+    datetime delivered_at
+    datetime read_at
+    boolean is_deleted
+    datetime deleted_at
+  }
+
+  USER_BLOCKS {
+    string id PK
+    string blocker_id FK
+    string blocked_id FK
+    datetime created_at
+  }
+
+  USER_FAVOURITES {
+    string id PK
+    string user_id FK
+    string favourite_user_id FK
+    datetime created_at
+  }
+
+  CALL_RECORDS {
+    string id PK
+    string conversation_id FK
+    string caller_id FK
+    string callee_id FK
+    boolean is_video
+    string status
+    datetime initiated_at
+    datetime accepted_at
+    datetime connected_at
+    datetime ended_at
+    string end_reason
+    int state_version
+  }

@@ -6,6 +6,7 @@ import uuid
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy.exc import IntegrityError
+from starlette.websockets import WebSocketDisconnect
 
 from app.db.session import SessionLocal
 from app.models.message import Message
@@ -102,6 +103,48 @@ class TestRealtimeMessaging1to1:
         assert m2["body"] == "Hey Alice!"
         assert m2["sequence"] == 2
         assert m2["sender_id"] == u2["user_id"]
+
+    def test_send_message_broadcasts_to_connected_recipient(self):
+        sender = create_verified_user_and_login()
+        recipient = create_verified_user_and_login()
+        conversation = client.post(
+            "/api/v1/conversations",
+            headers=sender["headers"],
+            json={"target_user_id": recipient["user_id"]},
+        ).json()
+        conversation_id = conversation["id"]
+
+        with client.websocket_connect(
+            f"/api/v1/ws?token={recipient['token']}"
+        ) as socket:
+            response = client.post(
+                f"/api/v1/conversations/{conversation_id}/messages",
+                headers=sender["headers"],
+                json={
+                    "client_message_id": str(uuid.uuid4()),
+                    "body": "Live message",
+                },
+            )
+
+            assert response.status_code == 201
+            event = socket.receive_json()
+
+        assert event["type"] == "message.created"
+        assert event["payload"]["conversation_id"] == conversation_id
+        assert event["payload"]["body"] == "Live message"
+
+    def test_websocket_rejects_revoked_session(self):
+        user = create_verified_user_and_login()
+        logout = client.post("/api/v1/auth/logout", headers=user["headers"])
+        assert logout.status_code == 200
+
+        with (
+            pytest.raises(WebSocketDisconnect) as disconnect,
+            client.websocket_connect(f"/api/v1/ws?token={user['token']}"),
+        ):
+            pass
+
+        assert disconnect.value.code == 4003
 
     def test_send_message_144_char_limit(self):
         u1 = create_verified_user_and_login()
@@ -488,3 +531,167 @@ class TestConcurrentMessageSequencing:
         finally:
             db.rollback()
             db.close()
+
+
+class TestClearChatAndSearch:
+    """Clear chat is per-participant; search is conversation-scoped."""
+
+    @staticmethod
+    def _create_conversation(user_a: dict, user_b: dict) -> str:
+        response = client.post(
+            "/api/v1/conversations",
+            headers=user_a["headers"],
+            json={"target_user_id": user_b["user_id"]},
+        )
+        assert response.status_code == 201
+        return response.json()["id"]
+
+    @staticmethod
+    def _send(user: dict, conversation_id: str, body: str) -> dict:
+        response = client.post(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            headers=user["headers"],
+            json={"client_message_id": str(uuid.uuid4()), "body": body},
+        )
+        assert response.status_code == 201, response.text
+        return response.json()
+
+    @staticmethod
+    def _list_messages(user: dict, conversation_id: str, **params) -> list[dict]:
+        response = client.get(
+            f"/api/v1/conversations/{conversation_id}/messages",
+            headers=user["headers"],
+            params=params,
+        )
+        assert response.status_code == 200, response.text
+        return response.json()["items"]
+
+    @staticmethod
+    def _inbox_item(user: dict, conversation_id: str) -> dict:
+        response = client.get("/api/v1/conversations", headers=user["headers"])
+        assert response.status_code == 200, response.text
+        for item in response.json():
+            if item["id"] == conversation_id:
+                return item
+        raise AssertionError("conversation missing from inbox")
+
+    def test_clear_chat_hides_only_for_the_requester(self):
+        user_a = create_verified_user_and_login()
+        user_b = create_verified_user_and_login()
+        conversation_id = self._create_conversation(user_a, user_b)
+
+        self._send(user_a, conversation_id, "alpha")
+        self._send(user_b, conversation_id, "beta")
+        self._send(user_a, conversation_id, "gamma")
+
+        assert [m["body"] for m in self._list_messages(user_a, conversation_id)] == [
+            "alpha",
+            "beta",
+            "gamma",
+        ]
+
+        clear = client.post(
+            f"/api/v1/conversations/{conversation_id}/clear",
+            headers=user_a["headers"],
+        )
+        assert clear.status_code == 200, clear.text
+        assert clear.json()["status"] == "cleared"
+
+        # The requester's history is hidden...
+        assert self._list_messages(user_a, conversation_id) == []
+        # ...but the peer's copy is untouched.
+        assert [m["body"] for m in self._list_messages(user_b, conversation_id)] == [
+            "alpha",
+            "beta",
+            "gamma",
+        ]
+
+        inbox_a = self._inbox_item(user_a, conversation_id)
+        assert inbox_a["last_message"] is None
+        assert inbox_a["unread_count"] == 0
+        inbox_b = self._inbox_item(user_b, conversation_id)
+        assert inbox_b["last_message"]["body"] == "gamma"
+
+        # A message sent after the clear remains visible to the requester.
+        self._send(user_b, conversation_id, "delta")
+        after_clear = self._list_messages(user_a, conversation_id)
+        assert [m["body"] for m in after_clear] == ["delta"]
+
+        # Pagination cannot reach below the watermark.
+        older = self._list_messages(
+            user_a, conversation_id, before_sequence=after_clear[0]["sequence"]
+        )
+        assert older == []
+
+        # Clearing again is idempotent and advances the watermark.
+        second_clear = client.post(
+            f"/api/v1/conversations/{conversation_id}/clear",
+            headers=user_a["headers"],
+        )
+        assert second_clear.status_code == 200
+        assert self._list_messages(user_a, conversation_id) == []
+        assert len(self._list_messages(user_b, conversation_id)) == 4
+
+        # New messages after a second clear are still delivered.
+        self._send(user_a, conversation_id, "epsilon")
+        assert [m["body"] for m in self._list_messages(user_a, conversation_id)] == [
+            "epsilon"
+        ]
+
+    def test_search_is_scoped_and_honours_clear_watermark(self):
+        user_a = create_verified_user_and_login()
+        user_b = create_verified_user_and_login()
+        user_c = create_verified_user_and_login()
+        conversation_id = self._create_conversation(user_a, user_b)
+        other_conversation_id = self._create_conversation(user_a, user_c)
+
+        hello = self._send(user_a, conversation_id, "Hello World")
+        self._send(user_b, conversation_id, "hello there")
+        self._send(user_a, conversation_id, "Lunch at noon")
+        self._send(user_b, conversation_id, "100% sure")
+        self._send(user_a, conversation_id, "100 sure")
+        self._send(user_b, conversation_id, "under_score")
+        self._send(user_c, other_conversation_id, "hello from another thread")
+
+        def search(term: str, user: dict = user_a) -> list[str]:
+            response = client.get(
+                f"/api/v1/conversations/{conversation_id}/messages/search",
+                headers=user["headers"],
+                params={"q": term},
+            )
+            assert response.status_code == 200, response.text
+            return [m["body"] for m in response.json()["items"]]
+
+        assert set(search("hello")) == {"Hello World", "hello there"}
+        assert set(search("HELLO")) == {"Hello World", "hello there"}
+        # LIKE wildcards must be treated literally.
+        assert search("%") == ["100% sure"]
+        assert search("_") == ["under_score"]
+
+        # Another participant cannot search this conversation.
+        forbidden = client.get(
+            f"/api/v1/conversations/{conversation_id}/messages/search",
+            headers=user_c["headers"],
+            params={"q": "hello"},
+        )
+        assert forbidden.status_code == 404
+
+        # Deleted tombstones are not searchable.
+        deleted = client.delete(
+            f"/api/v1/conversations/{conversation_id}/messages/{hello['id']}",
+            headers=user_a["headers"],
+        )
+        assert deleted.status_code == 200, deleted.text
+        assert search("Hello World") == []
+
+        # Clearing removes the requester's matches without affecting the peer.
+        clear = client.post(
+            f"/api/v1/conversations/{conversation_id}/clear",
+            headers=user_a["headers"],
+        )
+        assert clear.status_code == 200
+        assert search("hello") == []
+        assert search("hello", user_b) == ["hello there"]
+
+        # Whitespace-only terms return no matches.
+        assert search("   ") == []

@@ -4,9 +4,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/config/legal_config.dart';
+import '../../../../core/legal/legal_launcher.dart';
 import '../../../../core/theme/app_theme.dart';
+import '../../../../core/theme/theme_preferences.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../providers/user_provider.dart';
+
+String _themeModeLabel(ThemeMode mode) {
+  return switch (mode) {
+    ThemeMode.light => 'Light',
+    ThemeMode.dark => 'Dark',
+    ThemeMode.system => 'System default',
+  };
+}
 
 class ProfileScreen extends ConsumerStatefulWidget {
   const ProfileScreen({super.key});
@@ -31,7 +42,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
+      shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (context) {
@@ -49,7 +60,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
+                  Text(
                     'Edit Profile',
                     style: TextStyle(
                       fontSize: 18,
@@ -58,29 +69,29 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ),
                   ),
                   IconButton(
-                    icon: const Icon(Icons.close),
+                    icon: Icon(Icons.close),
                     onPressed: () => Navigator.pop(context),
                   ),
                 ],
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               TextField(
                 controller: nameController,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Display Name',
                   prefixIcon: Icon(Icons.person_outline),
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               TextField(
                 controller: bioController,
                 maxLines: 3,
-                decoration: const InputDecoration(
+                decoration: InputDecoration(
                   labelText: 'Bio / Status',
                   prefixIcon: Icon(Icons.notes),
                 ),
               ),
-              const SizedBox(height: 24),
+              SizedBox(height: 24),
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
@@ -94,7 +105,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                         .read(profileNotifierProvider.notifier)
                         .updateProfile(name: newName, bio: newBio);
 
-                    if (mounted) {
+                    if (context.mounted) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
                           content: Text(
@@ -106,7 +117,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       );
                     }
                   },
-                  child: const Text('Save Changes'),
+                  child: Text('Save Changes'),
                 ),
               ),
             ],
@@ -127,9 +138,9 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           final success = await ref
               .read(profileNotifierProvider.notifier)
               .deactivateAccount();
-          if (mounted && !success) {
+          if (context.mounted && !success) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Failed to deactivate account')),
+              SnackBar(content: Text('Failed to deactivate account')),
             );
           }
         },
@@ -144,42 +155,45 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Profile & Security'),
+        title: Text('Profile & Security'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.edit_outlined),
+            icon: Icon(Icons.edit_outlined),
             tooltip: 'Edit Profile',
             onPressed: profile == null
                 ? null
                 : () => _showEditProfileDialog(profile.name, profile.bio),
           ),
           IconButton(
-            icon: const Icon(Icons.search),
+            icon: Icon(Icons.search),
             tooltip: 'Find People',
             onPressed: () => context.push('/discovery'),
           ),
         ],
       ),
       body: profileState.isLoading && profile == null
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator())
           : profileState.error != null && profile == null
           ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Text('Error: ${profileState.error}'),
-                  const SizedBox(height: 12),
+                  Text(
+                    'Could not load your profile. Please try again.',
+                    textAlign: TextAlign.center,
+                  ),
+                  SizedBox(height: 12),
                   ElevatedButton(
                     onPressed: () => ref
                         .read(profileNotifierProvider.notifier)
                         .loadProfile(),
-                    child: const Text('Retry'),
+                    child: Text('Retry'),
                   ),
                 ],
               ),
             )
           : SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
+              padding: EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -191,7 +205,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.all(16),
                       child: Row(
                         children: [
                           CircleAvatar(
@@ -201,14 +215,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               profile?.name.isNotEmpty == true
                                   ? profile!.name[0].toUpperCase()
                                   : 'U',
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontSize: 24,
                                 fontWeight: FontWeight.bold,
                                 color: Colors.white,
                               ),
                             ),
                           ),
-                          const SizedBox(width: 16),
+                          SizedBox(width: 16),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -218,7 +232,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     Expanded(
                                       child: Text(
                                         profile?.name ?? 'User',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 18,
                                           fontWeight: FontWeight.bold,
                                           color: AppTheme.onSurface,
@@ -227,7 +241,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                       ),
                                     ),
                                     Container(
-                                      padding: const EdgeInsets.symmetric(
+                                      padding: EdgeInsets.symmetric(
                                         horizontal: 8,
                                         vertical: 2,
                                       ),
@@ -239,7 +253,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                         profile?.isActive == true
                                             ? 'Active'
                                             : 'Inactive',
-                                        style: const TextStyle(
+                                        style: TextStyle(
                                           fontSize: 11,
                                           fontWeight: FontWeight.w600,
                                           color: AppTheme.tertiary,
@@ -250,10 +264,10 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                 ),
                                 if (profile?.bio != null &&
                                     profile!.bio!.isNotEmpty) ...[
-                                  const SizedBox(height: 4),
+                                  SizedBox(height: 4),
                                   Text(
                                     profile.bio!,
-                                    style: const TextStyle(
+                                    style: TextStyle(
                                       fontSize: 13,
                                       color: AppTheme.onSurfaceVariant,
                                     ),
@@ -261,8 +275,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ],
-                                const SizedBox(height: 6),
-                                const Row(
+                                SizedBox(height: 6),
+                                Row(
                                   children: [
                                     Icon(
                                       Icons.verified_user,
@@ -271,7 +285,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                                     ),
                                     SizedBox(width: 4),
                                     Text(
-                                      'Cryptographic Key Holder',
+                                      'Member',
                                       style: TextStyle(
                                         fontSize: 12,
                                         color: AppTheme.onSurfaceVariant,
@@ -286,11 +300,11 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
 
                   // Immutable Identity Card
-                  const Text(
-                    'IMMUTABLE IDENTITY BINDING',
+                  Text(
+                    'ACCOUNT INFORMATION',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -298,7 +312,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       color: AppTheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Card(
                     elevation: 0,
                     color: AppTheme.surfaceContainerLow,
@@ -306,34 +320,24 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Padding(
-                      padding: const EdgeInsets.all(16),
+                      padding: EdgeInsets.all(16),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           _buildIdentityTile(
-                            label: 'Permanent Registered Phone',
+                            label: 'Phone Number',
                             value: profile?.phone ?? '+1 (555) 000-0000',
                             icon: Icons.phone_iphone,
-                            badgeText: 'Permanently Bound',
-                            badgeColor: AppTheme.primaryContainer,
-                          ),
-                          const Divider(height: 24),
-                          _buildIdentityTile(
-                            label: 'Registered Recovery Email',
-                            value: profile?.email ?? 'user@pulsecomm.org',
-                            icon: Icons.alternate_email,
-                            badgeText: 'Verified OTP',
-                            badgeColor: AppTheme.surfaceContainerHigh,
                           ),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
 
                   // Security & Credentials
-                  const Text(
-                    'SECURITY & CREDENTIALS',
+                  Text(
+                    'SECURITY',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -341,7 +345,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       color: AppTheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Card(
                     elevation: 0,
                     color: AppTheme.surfaceContainerLow,
@@ -351,7 +355,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     child: Column(
                       children: [
                         ListTile(
-                          leading: const CircleAvatar(
+                          leading: CircleAvatar(
                             backgroundColor: AppTheme.surfaceContainerHigh,
                             child: Icon(
                               Icons.password,
@@ -359,33 +363,14 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               size: 20,
                             ),
                           ),
-                          title: const Text('Change Password'),
-                          subtitle: const Text(
-                            'Update active cryptographic passphrase',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
+                          title: Text('Change Password'),
+                          subtitle: Text('Update your account password'),
+                          trailing: Icon(Icons.chevron_right),
                           onTap: () => context.push('/change-password'),
                         ),
-                        const Divider(height: 1),
+                        Divider(height: 1),
                         ListTile(
-                          leading: const CircleAvatar(
-                            backgroundColor: AppTheme.surfaceContainerHigh,
-                            child: Icon(
-                              Icons.lock_reset,
-                              color: AppTheme.secondary,
-                              size: 20,
-                            ),
-                          ),
-                          title: const Text('Passphrase Recovery'),
-                          subtitle: const Text(
-                            'Test bound email OTP validation flow',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
-                          onTap: () => context.push('/forgot-password'),
-                        ),
-                        const Divider(height: 1),
-                        ListTile(
-                          leading: const CircleAvatar(
+                          leading: CircleAvatar(
                             backgroundColor: AppTheme.surfaceContainerHigh,
                             child: Icon(
                               Icons.block,
@@ -393,21 +378,19 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                               size: 20,
                             ),
                           ),
-                          title: const Text('Blocked Contacts'),
-                          subtitle: const Text(
-                            'Manage blocked user relationships',
-                          ),
-                          trailing: const Icon(Icons.chevron_right),
+                          title: Text('Blocked Contacts'),
+                          subtitle: Text('Manage blocked user relationships'),
+                          trailing: Icon(Icons.chevron_right),
                           onTap: () => context.push('/blocked-users'),
                         ),
                       ],
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
 
-                  // Connectivity & Node Health
-                  const Text(
-                    'LOCAL NODE & NETWORK HEALTH',
+                  // Appearance
+                  Text(
+                    'APPEARANCE',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -415,39 +398,134 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       color: AppTheme.onSurfaceVariant,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Card(
                     elevation: 0,
                     color: AppTheme.surfaceContainerLow,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: Padding(
-                      padding: const EdgeInsets.all(14),
-                      child: Column(
-                        children: [
-                          _buildHealthRow(
-                            title: 'Local SQLite Offline Cache',
-                            subtitle: 'Synchronized & Encrypted',
-                            icon: Icons.storage,
-                            status: 'In Sync',
-                          ),
-                          const Divider(height: 20),
-                          _buildHealthRow(
-                            title: 'WebSocket Gateway',
-                            subtitle: 'PulseChat Monolith V1',
-                            icon: Icons.sensors,
-                            status: 'Connected',
-                          ),
-                        ],
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: AppTheme.surfaceContainerHigh,
+                        child: Icon(
+                          Icons.palette_outlined,
+                          color: AppTheme.primary,
+                          size: 20,
+                        ),
                       ),
+                      title: Text('Themes'),
+                      subtitle: Text(
+                        _themeModeLabel(ref.watch(themeModeProvider)),
+                      ),
+                      trailing: Icon(Icons.chevron_right),
+                      onTap: () => context.push('/settings/theme'),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  SizedBox(height: 20),
+
+                  // Notifications
+                  Text(
+                    'NOTIFICATIONS',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.8,
+                      color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Card(
+                    elevation: 0,
+                    color: AppTheme.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: ListTile(
+                      leading: CircleAvatar(
+                        backgroundColor: AppTheme.surfaceContainerHigh,
+                        child: Icon(
+                          Icons.notifications_outlined,
+                          color: AppTheme.secondary,
+                          size: 20,
+                        ),
+                      ),
+                      title: Text('Notifications'),
+                      subtitle: Text(
+                        'Push permission and in-app alert preferences',
+                      ),
+                      trailing: Icon(Icons.chevron_right),
+                      onTap: () => context.push('/settings/notifications'),
+                    ),
+                  ),
+                  SizedBox(height: 20),
+
+                  // Legal
+                  Text(
+                    'LEGAL',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.8,
+                      color: AppTheme.onSurfaceVariant,
+                    ),
+                  ),
+                  SizedBox(height: 8),
+                  Card(
+                    elevation: 0,
+                    color: AppTheme.surfaceContainerLow,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Column(
+                      children: [
+                        ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: AppTheme.surfaceContainerHigh,
+                            child: Icon(
+                              Icons.privacy_tip_outlined,
+                              color: AppTheme.primary,
+                              size: 20,
+                            ),
+                          ),
+                          title: Text('Privacy Policy'),
+                          subtitle: Text(
+                            'How your personal information is handled',
+                          ),
+                          trailing: Icon(Icons.open_in_new_rounded, size: 18),
+                          onTap: () => LegalLauncher.open(
+                            context,
+                            LegalConfig.privacyPolicyUrl,
+                          ),
+                        ),
+                        Divider(height: 1),
+                        ListTile(
+                          leading: CircleAvatar(
+                            backgroundColor: AppTheme.surfaceContainerHigh,
+                            child: Icon(
+                              Icons.description_outlined,
+                              color: AppTheme.secondary,
+                              size: 20,
+                            ),
+                          ),
+                          title: Text('Terms & Conditions'),
+                          subtitle: Text(
+                            'Terms governing your use of PulseChat',
+                          ),
+                          trailing: Icon(Icons.open_in_new_rounded, size: 18),
+                          onTap: () => LegalLauncher.open(
+                            context,
+                            LegalConfig.termsAndConditionsUrl,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  SizedBox(height: 20),
 
                   // Destructive Zone & Deactivation
-                  const Text(
-                    'ACCOUNT LIFECYCLE',
+                  Text(
+                    'ACCOUNT',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
@@ -455,7 +533,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       color: AppTheme.error,
                     ),
                   ),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   Card(
                     elevation: 0,
                     color: AppTheme.errorContainer.withAlpha(50),
@@ -463,7 +541,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: ListTile(
-                      leading: const CircleAvatar(
+                      leading: CircleAvatar(
                         backgroundColor: AppTheme.errorContainer,
                         child: Icon(
                           Icons.heart_broken,
@@ -471,17 +549,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           size: 20,
                         ),
                       ),
-                      title: const Text(
+                      title: Text(
                         'Account Deactivation',
                         style: TextStyle(
                           color: AppTheme.error,
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      subtitle: const Text(
+                      subtitle: Text(
                         'Halt message ingestion and silence presence',
                       ),
-                      trailing: const Icon(
+                      trailing: Icon(
                         Icons.warning_amber_rounded,
                         color: AppTheme.error,
                       ),
@@ -489,7 +567,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                           _showDeactivationDialog(profile?.phone ?? ''),
                     ),
                   ),
-                  const SizedBox(height: 16),
+                  SizedBox(height: 16),
 
                   // Log Out Button
                   SizedBox(
@@ -499,17 +577,17 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                       onPressed: () async {
                         await ref.read(authNotifierProvider.notifier).logout();
                       },
-                      icon: const Icon(Icons.logout),
-                      label: const Text('Log Out from Device'),
+                      icon: Icon(Icons.logout),
+                      label: Text('Log Out from Device'),
                       style: OutlinedButton.styleFrom(
-                        side: const BorderSide(color: AppTheme.outlineVariant),
+                        side: BorderSide(color: AppTheme.outlineVariant),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 32),
+                  SizedBox(height: 32),
                 ],
               ),
             ),
@@ -520,8 +598,8 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
     required String label,
     required String value,
     required IconData icon,
-    required String badgeText,
-    required Color badgeColor,
+    String? badgeText,
+    Color? badgeColor,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -531,97 +609,44 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
           children: [
             Text(
               label,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 12,
                 color: AppTheme.onSurfaceVariant,
                 fontWeight: FontWeight.w500,
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-              decoration: BoxDecoration(
-                color: badgeColor,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                badgeText,
-                style: const TextStyle(
-                  fontSize: 10,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.primaryContainer,
+            if (badgeText != null)
+              Container(
+                padding: EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: badgeColor ?? AppTheme.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Text(
+                  badgeText,
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.primaryContainer,
+                  ),
                 ),
               ),
-            ),
           ],
         ),
-        const SizedBox(height: 6),
+        SizedBox(height: 6),
         Row(
           children: [
             Icon(icon, size: 18, color: AppTheme.primary),
-            const SizedBox(width: 8),
+            SizedBox(width: 8),
             Text(
               value,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 14,
                 fontWeight: FontWeight.w600,
                 color: AppTheme.onSurface,
               ),
             ),
           ],
-        ),
-      ],
-    );
-  }
-
-  Widget _buildHealthRow({
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required String status,
-  }) {
-    return Row(
-      children: [
-        CircleAvatar(
-          radius: 18,
-          backgroundColor: AppTheme.surfaceContainerHigh,
-          child: Icon(icon, size: 18, color: AppTheme.primary),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: AppTheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: AppTheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Text(
-            status,
-            style: const TextStyle(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: AppTheme.tertiary,
-            ),
-          ),
         ),
       ],
     );
@@ -650,7 +675,7 @@ class _DeactivationConfirmDialogState
   @override
   void initState() {
     super.initState();
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _timer = Timer.periodic(Duration(seconds: 1), (timer) {
       if (_secondsRemaining > 1) {
         setState(() {
           _secondsRemaining--;
@@ -674,7 +699,7 @@ class _DeactivationConfirmDialogState
   Widget build(BuildContext context) {
     return AlertDialog(
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      title: const Row(
+      title: Row(
         children: [
           Icon(Icons.warning, color: AppTheme.error),
           SizedBox(width: 8),
@@ -688,14 +713,14 @@ class _DeactivationConfirmDialogState
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Deactivating your account stops incoming messages and calls. Historical messages remain preserved according to cryptographic storage guidelines.',
+          Text(
+            'Deactivating your account stops incoming messages and calls. Past messages will remain visible to the people you chatted with.',
             style: TextStyle(fontSize: 13, height: 1.4),
           ),
-          const SizedBox(height: 12),
+          SizedBox(height: 12),
           Text(
             'You can reactivate at any time by logging in with your permanent phone: ${widget.phone}',
-            style: const TextStyle(
+            style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w600,
               color: AppTheme.onSurface,
@@ -706,7 +731,7 @@ class _DeactivationConfirmDialogState
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(context),
-          child: const Text('Cancel'),
+          child: Text('Cancel'),
         ),
         ElevatedButton(
           style: ElevatedButton.styleFrom(

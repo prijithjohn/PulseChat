@@ -15,10 +15,14 @@ database_url = os.environ.get("DATABASE_URL") or settings.DATABASE_URL
 config.set_main_option("sqlalchemy.url", database_url)
 
 # Set up logging as configured in alembic.ini.
+# disable_existing_loggers=False keeps application loggers (and pytest's log
+# capture) intact when migrations run inside a long-lived process.
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 # Import the project's declarative Base so that autogenerate can reflect models.
+# Ensure all model modules are imported so Base.metadata is populated.
+import app.models  # noqa: F401
 from app.db.base import Base
 
 target_metadata = Base.metadata

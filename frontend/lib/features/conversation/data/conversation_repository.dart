@@ -40,6 +40,14 @@ class ConversationRepository {
     return ConversationDetail.fromJson(response.data!);
   }
 
+  /// Clear this user's copy of the conversation history.
+  ///
+  /// The backend keeps the shared message rows so the other participant's
+  /// copy is untouched; the clear is recorded per participant.
+  Future<void> clearConversation(String conversationId) async {
+    await _dio.post<dynamic>('/api/v1/conversations/$conversationId/clear');
+  }
+
   Future<void> deleteConversation(String conversationId) async {
     await _dio.delete<dynamic>('/api/v1/conversations/$conversationId');
   }

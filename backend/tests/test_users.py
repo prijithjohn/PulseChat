@@ -137,6 +137,44 @@ class TestUserProfileAndLifecycle:
         assert res_self.status_code == 200
         assert not any(r["id"] == user_a["user"]["id"] for r in res_self.json())
 
+    def test_user_discovery_unified_query(self):
+        """A single query matches either the name or the phone number."""
+        user_a = create_verified_user_and_login()
+        user_b = create_verified_user_and_login()
+
+        # Unified query matches by phone number
+        res_phone = client.get(
+            f"/api/v1/users/search?q={user_b['creds']['phone']}",
+            headers=user_a["headers"],
+        )
+        assert res_phone.status_code == 200
+        assert any(r["id"] == user_b["user"]["id"] for r in res_phone.json())
+
+        # Unified query matches by name substring
+        name_query = user_b["creds"]["name"].split()[1]
+        res_name = client.get(
+            f"/api/v1/users/search?q={name_query}",
+            headers=user_a["headers"],
+        )
+        assert res_name.status_code == 200
+        assert any(r["id"] == user_b["user"]["id"] for r in res_name.json())
+
+        # The caller is never returned in discovery
+        res_self = client.get(
+            f"/api/v1/users/search?q={user_a['creds']['phone']}",
+            headers=user_a["headers"],
+        )
+        assert res_self.status_code == 200
+        assert not any(r["id"] == user_a["user"]["id"] for r in res_self.json())
+
+        # Blank query returns no results
+        res_blank = client.get(
+            "/api/v1/users/search?q=",
+            headers=user_a["headers"],
+        )
+        assert res_blank.status_code == 200
+        assert res_blank.json() == []
+
     def test_blocking_lifecycle(self):
         user_a = create_verified_user_and_login()
         user_b = create_verified_user_and_login()

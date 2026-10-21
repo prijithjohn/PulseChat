@@ -1,10 +1,6 @@
-// API configuration for different environments.
-//
-// For Android emulator local dev:   http://10.0.2.2:8000
-// For desktop/web local dev:        http://localhost:8000
-// Set DEV_API_URL env at build time to override.
-//
-// Usage: ApiConfig.baseUrl
+// API configuration is supplied at build time through API_BASE_URL.
+// The frontend's local web launch profile sets the local backend explicitly;
+// other environments should provide their own value.
 
 class ApiConfig {
   ApiConfig._(); // prevent instantiation

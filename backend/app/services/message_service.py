@@ -1,7 +1,6 @@
-import asyncio
 from datetime import datetime, timezone
 
-from fastapi import HTTPException, status
+from fastapi import BackgroundTasks, HTTPException, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
@@ -16,6 +15,7 @@ from app.schemas.message import (
     MessageReadResponse,
     MessageResponse,
 )
+from app.services.push_notification_service import PushNotificationService
 from app.services.user_service import UserService
 
 
@@ -48,6 +48,7 @@ class MessageService:
         conversation_id: str,
         sender_id: str,
         message_in: MessageCreate,
+        background_tasks: BackgroundTasks | None = None,
     ) -> MessageResponse:
         """Send and persist a 1-to-1 message with strictly monotonic sequencing."""
         # 1. Authorize sender participation
@@ -196,29 +197,29 @@ class MessageService:
             "read_at": None,
         }
 
-        # Schedule non-blocking async broadcast
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(
-                ws_manager.send_to_user(
-                    recipient_user.id, "message.created", msg_payload
-                )
+        if background_tasks is not None:
+            background_tasks.add_task(
+                ws_manager.send_to_user,
+                recipient_user.id,
+                "message.created",
+                msg_payload,
             )
             if is_recipient_online:
-                loop.create_task(
-                    ws_manager.send_to_user(
-                        sender_id,
-                        "message.delivered",
-                        {
-                            "conversation_id": conversation_id,
-                            "message_id": new_message.id,
-                            "client_message_id": new_message.client_message_id,
-                            "sequence": new_message.sequence,
-                        },
-                    )
+                background_tasks.add_task(
+                    ws_manager.send_to_user,
+                    sender_id,
+                    "message.delivered",
+                    {
+                        "conversation_id": conversation_id,
+                        "message_id": new_message.id,
+                        "client_message_id": new_message.client_message_id,
+                        "sequence": new_message.sequence,
+                    },
                 )
-        except RuntimeError:
-            pass  # No running event loop in synchronous context
+            background_tasks.add_task(
+                PushNotificationService.dispatch_message_notification,
+                new_message.id,
+            )
 
         return MessageResponse.model_validate(new_message)
 
@@ -232,9 +233,14 @@ class MessageService:
         after_sequence: int | None = None,
     ) -> MessageListResponse:
         """Fetch chronologically sequenced messages with object-level authorization."""
-        MessageService._get_participant(db, conversation_id, user_id)
+        participant = MessageService._get_participant(db, conversation_id, user_id)
 
-        query = db.query(Message).filter(Message.conversation_id == conversation_id)
+        query = db.query(Message).filter(
+            Message.conversation_id == conversation_id,
+            # "Clear chat" is per participant: rows at or below the watermark
+            # are hidden from this user, but remain readable by the peer.
+            Message.sequence > participant.cleared_sequence,
+        )
 
         if before_sequence is not None:
             query = query.filter(Message.sequence < before_sequence)
@@ -280,11 +286,92 @@ class MessageService:
         )
 
     @staticmethod
+    def search_messages(
+        db: DbSession,
+        conversation_id: str,
+        user_id: str,
+        query: str,
+        limit: int = 50,
+    ) -> MessageListResponse:
+        """Search message bodies inside one conversation.
+
+        The search is scoped to the conversation the caller participates in and
+        honours the caller's clear-chat watermark. Matching is a case-insensitive
+        substring match on the message body.
+        """
+        participant = MessageService._get_participant(db, conversation_id, user_id)
+
+        term = query.strip()
+        if not term:
+            return MessageListResponse(items=[], has_more=False, last_sequence=None)
+
+        # Escape LIKE wildcards so a literal '%' or '_' in the query does not
+        # turn into a match-anything pattern.
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        effective_limit = min(max(limit, 1), 100)
+
+        rows = (
+            db.query(Message)
+            .filter(
+                Message.conversation_id == conversation_id,
+                Message.sequence > participant.cleared_sequence,
+                Message.is_deleted == False,
+                Message.body.ilike(f"%{escaped}%", escape="\\"),
+            )
+            .order_by(Message.sequence.desc())
+            .limit(effective_limit + 1)
+            .all()
+        )
+
+        has_more = len(rows) > effective_limit
+        result_items = list(reversed(rows[:effective_limit]))
+        last_seq = result_items[-1].sequence if result_items else None
+
+        return MessageListResponse(
+            items=[MessageResponse.model_validate(m) for m in result_items],
+            has_more=has_more,
+            last_sequence=last_seq,
+        )
+
+    @staticmethod
+    def clear_conversation(
+        db: DbSession,
+        conversation_id: str,
+        user_id: str,
+    ) -> GenericMessageResponse:
+        """Hide the conversation history for one participant ("Clear chat").
+
+        The shared message rows are deliberately not deleted: the other
+        participant keeps their copy, and deleting messages globally would be
+        destructive. A per-participant watermark hides all messages that exist
+        at the time of the request; messages sent afterwards remain visible.
+        """
+        participant = MessageService._get_participant(db, conversation_id, user_id)
+
+        latest_sequence = (
+            db.query(func.coalesce(func.max(Message.sequence), 0))
+            .filter(Message.conversation_id == conversation_id)
+            .scalar()
+        )
+        participant.cleared_sequence = max(
+            participant.cleared_sequence or 0,
+            latest_sequence or 0,
+        )
+        participant.unread_count = 0
+        db.commit()
+
+        return GenericMessageResponse(
+            status="cleared",
+            message="Chat cleared successfully.",
+        )
+
+    @staticmethod
     def mark_messages_read(
         db: DbSession,
         conversation_id: str,
         reader_id: str,
         up_to_sequence: int | None = None,
+        background_tasks: BackgroundTasks | None = None,
     ) -> MessageReadResponse:
         """Mark inbound messages as read up to a specified server sequence."""
         reader_part = MessageService._get_participant(db, conversation_id, reader_id)
@@ -324,22 +411,17 @@ class MessageService:
         db.commit()
 
         # Notify sender via WebSocket
-        if sender_id:
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(
-                    ws_manager.send_to_user(
-                        sender_id,
-                        "message.read",
-                        {
-                            "conversation_id": conversation_id,
-                            "reader_id": reader_id,
-                            "last_read_sequence": up_to_sequence,
-                        },
-                    )
-                )
-            except RuntimeError:
-                pass
+        if sender_id and background_tasks is not None:
+            background_tasks.add_task(
+                ws_manager.send_to_user,
+                sender_id,
+                "message.read",
+                {
+                    "conversation_id": conversation_id,
+                    "reader_id": reader_id,
+                    "last_read_sequence": up_to_sequence,
+                },
+            )
 
         return MessageReadResponse(
             conversation_id=conversation_id,
@@ -353,6 +435,7 @@ class MessageService:
         conversation_id: str,
         message_id: str,
         recipient_id: str,
+        background_tasks: BackgroundTasks | None = None,
     ) -> MessageResponse:
         """Acknowledge receipt of a message and update status to delivered."""
         MessageService._get_participant(db, conversation_id, recipient_id)
@@ -379,22 +462,18 @@ class MessageService:
             db.refresh(msg)
 
             # Notify sender
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(
-                    ws_manager.send_to_user(
-                        msg.sender_id,
-                        "message.delivered",
-                        {
-                            "conversation_id": conversation_id,
-                            "message_id": msg.id,
-                            "client_message_id": msg.client_message_id,
-                            "sequence": msg.sequence,
-                        },
-                    )
+            if background_tasks is not None:
+                background_tasks.add_task(
+                    ws_manager.send_to_user,
+                    msg.sender_id,
+                    "message.delivered",
+                    {
+                        "conversation_id": conversation_id,
+                        "message_id": msg.id,
+                        "client_message_id": msg.client_message_id,
+                        "sequence": msg.sequence,
+                    },
                 )
-            except RuntimeError:
-                pass
 
         return MessageResponse.model_validate(msg)
 

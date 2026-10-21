@@ -24,7 +24,7 @@ class AuthState {
   bool get isAuthenticated => status == AuthStatus.authenticated;
 
   factory AuthState.initial() {
-    return const AuthState(status: AuthStatus.initial);
+    return const AuthState(status: AuthStatus.initial, isLoading: true);
   }
 
   factory AuthState.unauthenticated({String? errorMessage}) {

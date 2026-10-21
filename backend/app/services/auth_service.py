@@ -32,13 +32,14 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services.email_service import email_service
+from app.services.push_notification_service import PushNotificationService
 
 
 class AuthService:
     """Core Authentication and Session Management Service."""
 
     @staticmethod
-    def register_user(db: DbSession, user_in: UserCreate) -> OTPResponse:
+    async def register_user(db: DbSession, user_in: UserCreate) -> OTPResponse:
         now = datetime.now(timezone.utc)
         normalized_email = user_in.email.lower().strip()
         normalized_phone = user_in.phone.strip()
@@ -128,7 +129,15 @@ class AuthService:
         db.commit()
 
         # 5. Send OTP via email provider
-        email_service.send_otp(normalized_email, plain_otp, "registration")
+        delivered = await email_service.send_otp(
+            normalized_email, plain_otp, "registration"
+        )
+        if not delivered:
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to send the verification code. Please check email delivery configuration and try again.",
+            )
 
         return OTPResponse(
             status="pending_verification",
@@ -139,9 +148,25 @@ class AuthService:
 
     @staticmethod
     def verify_otp(
-        db: DbSession, email: str, plain_otp: str, purpose: str = "registration"
+        db: DbSession,
+        email: str | None = None,
+        plain_otp: str = "",
+        purpose: str = "registration",
+        phone: str | None = None,
     ) -> OTPVerifyResponse:
         now = datetime.now(timezone.utc)
+        if not email and phone:
+            user_by_phone = (
+                db.query(User)
+                .filter(User.phone == phone.strip(), User.is_verified == True)
+                .first()
+            )
+            email = user_by_phone.email if user_by_phone else None
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid verification request.",
+            )
         normalized_email = email.lower().strip()
 
         # Find latest active OTP record for this email and purpose
@@ -231,10 +256,25 @@ class AuthService:
         return OTPVerifyResponse(status="verified", message="Verified successfully.")
 
     @staticmethod
-    def resend_otp(
-        db: DbSession, email: str, purpose: str = "registration"
+    async def resend_otp(
+        db: DbSession,
+        email: str | None = None,
+        purpose: str = "registration",
+        phone: str | None = None,
     ) -> OTPResponse:
         now = datetime.now(timezone.utc)
+        if not email and phone:
+            user_by_phone = (
+                db.query(User)
+                .filter(User.phone == phone.strip(), User.is_verified == True)
+                .first()
+            )
+            email = user_by_phone.email if user_by_phone else None
+        if not email:
+            raise HTTPException(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                detail="Invalid resend request.",
+            )
         normalized_email = email.lower().strip()
 
         # Find latest record
@@ -306,7 +346,13 @@ class AuthService:
         db.add(new_record)
         db.commit()
 
-        email_service.send_otp(normalized_email, plain_otp, purpose)
+        delivered = await email_service.send_otp(normalized_email, plain_otp, purpose)
+        if not delivered:
+            db.commit()
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Unable to send the verification code. Please check email delivery configuration and try again.",
+            )
 
         return OTPResponse(
             status="sent",
@@ -448,26 +494,43 @@ class AuthService:
         )
         if session:
             session.is_revoked = True
+            # The device-token registration belongs to this session: releasing
+            # it here stops pushes to the device that just logged out without
+            # touching the user's other device sessions.
+            PushNotificationService.disable_session_push(db, session.id)
             db.commit()
         return MessageResponse(status="logged_out", message="Successfully logged out.")
 
     @staticmethod
-    def forgot_password(db: DbSession, email: str) -> MessageResponse:
-        normalized_email = email.lower().strip()
-        user = (
-            db.query(User)
-            .filter(User.email == normalized_email, User.is_verified == True)
-            .first()
-        )
+    async def forgot_password(
+        db: DbSession, email: str | None = None, phone: str | None = None
+    ) -> MessageResponse:
+        user = None
 
-        # If user exists, trigger OTP generation
-        if user:
-            AuthService.resend_otp(db, normalized_email, "password_reset")
+        if email:
+            normalized_email = email.lower().strip()
+            user = (
+                db.query(User)
+                .filter(User.email == normalized_email, User.is_verified == True)
+                .first()
+            )
+        elif phone:
+            normalized_phone = phone.strip()
+            user = (
+                db.query(User)
+                .filter(User.phone == normalized_phone, User.is_verified == True)
+                .first()
+            )
 
-        # Always return generic success to avoid email account enumeration
+        # If a matching verified account exists, send the recovery OTP to its
+        # registered email address.
+        if user and user.email:
+            await AuthService.resend_otp(db, user.email, "password_reset")
+
+        # Always return generic success to avoid account enumeration.
         return MessageResponse(
             status="sent",
-            message="If an account exists with this email, an authorization code has been sent.",
+            message="If an account exists with this contact, a reset code has been sent.",
         )
 
     @staticmethod
@@ -511,7 +574,11 @@ class AuthService:
 
     @staticmethod
     def change_password(
-        db: DbSession, user: User, current_password: str, new_password: str
+        db: DbSession,
+        user: User,
+        current_password: str,
+        new_password: str,
+        current_session_id: str | None = None,
     ) -> MessageResponse:
         now = datetime.now(timezone.utc)
         if not verify_password(current_password, user.password_hash):
@@ -522,6 +589,14 @@ class AuthService:
 
         user.password_hash = hash_password(new_password)
         user.updated_at = now
+
+        # Revoke other trusted sessions after a password change without
+        # disconnecting the session that performed the change.
+        revoke_query = db.query(Session).filter(Session.user_id == user.id)
+        if current_session_id is not None:
+            revoke_query = revoke_query.filter(Session.id != current_session_id)
+        revoke_query.update({"is_revoked": True}, synchronize_session=False)
+
         db.commit()
 
         return MessageResponse(

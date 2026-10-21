@@ -12,6 +12,7 @@ from app.schemas.conversation import (
     ConversationSummaryResponse,
 )
 from app.services.conversation_service import ConversationService
+from app.services.message_service import MessageService
 
 router = APIRouter()
 
@@ -58,6 +59,23 @@ def get_conversation(
         db=db,
         conversation_id=conversation_id,
         current_user_id=current_user.id,
+    )
+
+
+@router.post("/{conversation_id}/clear", response_model=MessageResponse)
+def clear_conversation(
+    conversation_id: str,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[DbSession, Depends(get_db)],
+) -> MessageResponse:
+    """Clear the conversation history for the authenticated participant.
+
+    This is per-user: the other participant keeps their copy of the messages.
+    """
+    return MessageService.clear_conversation(
+        db=db,
+        conversation_id=conversation_id,
+        user_id=current_user.id,
     )
 
 

@@ -8,6 +8,7 @@ class AuthInterceptor extends QueuedInterceptor {
   final TokenStorage tokenStorage;
   final Dio dio;
   final void Function()? onAuthenticationFailed;
+  final Dio Function(BaseOptions options) _refreshDioFactory;
 
   bool _isRefreshing = false;
 
@@ -15,7 +16,8 @@ class AuthInterceptor extends QueuedInterceptor {
     required this.tokenStorage,
     required this.dio,
     this.onAuthenticationFailed,
-  });
+    Dio Function(BaseOptions options)? refreshDioFactory,
+  }) : _refreshDioFactory = refreshDioFactory ?? ((options) => Dio(options));
 
   @override
   Future<void> onRequest(
@@ -51,9 +53,14 @@ class AuthInterceptor extends QueuedInterceptor {
   ) async {
     if (err.response?.statusCode == 401) {
       final requestPath = err.requestOptions.path;
-      // Do not attempt refresh on refresh endpoint or login endpoint
-      if (requestPath.contains('/auth/refresh') ||
-          requestPath.contains('/auth/login')) {
+      if (requestPath.contains('/auth/refresh')) {
+        await tokenStorage.clearTokens();
+        onAuthenticationFailed?.call();
+        return handler.next(err);
+      }
+      if (requestPath.contains('/auth/login')) return handler.next(err);
+
+      if (err.requestOptions.extra['auth_retry'] == true) {
         await tokenStorage.clearTokens();
         onAuthenticationFailed?.call();
         return handler.next(err);
@@ -70,7 +77,7 @@ class AuthInterceptor extends QueuedInterceptor {
           }
 
           // Use clean Dio instance without interceptors for refresh call
-          final refreshDio = Dio(
+          final refreshDio = _refreshDioFactory(
             BaseOptions(
               baseUrl: dio.options.baseUrl,
               connectTimeout: const Duration(seconds: 10),
@@ -91,6 +98,7 @@ class AuthInterceptor extends QueuedInterceptor {
             // Retry original request with new access token
             final options = err.requestOptions;
             options.headers['Authorization'] = 'Bearer $newAccessToken';
+            options.extra['auth_retry'] = true;
 
             final retryResponse = await dio.fetch(options);
             return handler.resolve(retryResponse);
@@ -98,9 +106,20 @@ class AuthInterceptor extends QueuedInterceptor {
             await tokenStorage.clearTokens();
             onAuthenticationFailed?.call();
           }
-        } catch (_) {
-          await tokenStorage.clearTokens();
-          onAuthenticationFailed?.call();
+        } on DioException catch (refreshError) {
+          if (refreshError.response?.statusCode == 401) {
+            await tokenStorage.clearTokens();
+            onAuthenticationFailed?.call();
+            return handler.next(err);
+          }
+          return handler.reject(refreshError);
+        } catch (refreshError) {
+          return handler.reject(
+            DioException(
+              requestOptions: err.requestOptions,
+              error: refreshError,
+            ),
+          );
         } finally {
           _isRefreshing = false;
         }

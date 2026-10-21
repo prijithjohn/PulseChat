@@ -30,10 +30,12 @@ class UserRepository {
   }
 
   Future<List<UserSearchResult>> searchUsers({
+    String? query,
     String? phone,
     String? name,
   }) async {
     final queryParams = <String, dynamic>{};
+    if (query != null && query.isNotEmpty) queryParams['q'] = query;
     if (phone != null && phone.isNotEmpty) queryParams['phone'] = phone;
     if (name != null && name.isNotEmpty) queryParams['name'] = name;
 

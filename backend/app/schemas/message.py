@@ -4,7 +4,13 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class MessageCreate(BaseModel):
-    """Schema for sending a new message with 144-char limit and client ID."""
+    """Schema for sending a new message with 144-char limit and client ID.
+
+    Counting rule: the limit counts Unicode **code points** (Python ``len()``
+    semantics). An emoji therefore counts as one character. The Flutter
+    client applies exactly the same rule, so a message the client allows is
+    always accepted by the API.
+    """
 
     client_message_id: str = Field(
         ...,
@@ -26,7 +32,10 @@ class MessageCreate(BaseModel):
         if not trimmed:
             raise ValueError("Message body cannot be empty or whitespace only.")
         if len(v) > 144:
-            raise ValueError("Message body cannot exceed 144 characters.")
+            raise ValueError(
+                "Message body cannot exceed 144 characters "
+                "(counted in Unicode code points)."
+            )
         return v
 
 

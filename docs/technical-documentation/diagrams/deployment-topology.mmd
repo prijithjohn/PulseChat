@@ -1,0 +1,38 @@
+flowchart TB
+  subgraph UserDevices["User devices"]
+    AND["Android app"]
+    IOS["iOS app"]
+    WEB["Flutter web build"]
+  end
+
+  subgraph Dev["Current local development"]
+    FE["flutter run<br/>web-server or device"]
+    BE["uvicorn main:app<br/>single process"]
+    SQL["SQL Server 2022<br/>Docker or local instance"]
+    LOGS["logs/*.log"]
+    FE -->|"HTTP / WSS"| BE
+    BE --> SQL
+    BE --> LOGS
+  end
+
+  subgraph IntendedProd["Intended production topology (not implemented in repo)"]
+    LB["TLS reverse proxy / load balancer"]
+    APP1["FastAPI instance<br/>single worker required"]
+    DB[("Managed SQL Server")]
+    FCM["Firebase Cloud Messaging"]
+    SMTP["SMTP provider"]
+    TURN["coturn / TURN service"]
+    LB --> APP1
+    APP1 --> DB
+    APP1 --> FCM
+    APP1 --> SMTP
+    AND <-->|"WebRTC media"| TURN
+    IOS <-->|"WebRTC media"| TURN
+    WEB <-->|"WebRTC media"| TURN
+  end
+
+  AND --> LB
+  IOS --> LB
+  WEB --> LB
+  AND -.->|"FCM"| FCM
+  IOS -.->|"APNs via FCM"| FCM

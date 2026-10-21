@@ -5,15 +5,19 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/presence/presence_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../call/domain/models/call_state.dart';
+import '../../../call/presentation/providers/call_provider.dart';
 import '../../domain/models/message_model.dart';
 import '../providers/conversation_provider.dart';
 import '../providers/message_provider.dart';
+import '../widgets/message_input_bar.dart';
 
-// ──────────────────────────────────────────────────────────────────────────────
-// Chat Screen — Phase 5 realtime 1-to-1 messaging
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+// Chat Screen - Phase 5 realtime 1-to-1 messaging
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class ChatScreen extends ConsumerStatefulWidget {
   final String conversationId;
@@ -31,30 +35,56 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   final _focusNode = FocusNode();
   Timer? _typingTimer;
   bool _isTyping = false;
+  bool _showScrollToBottom = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _messageNotifier = ref.read(messageNotifierProvider.notifier);
     _scrollController.addListener(_onScroll);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref
           .read(messageNotifierProvider.notifier)
           .initConversation(widget.conversationId);
+      ref
+          .read(conversationListProvider.notifier)
+          .markConversationRead(widget.conversationId);
     });
   }
 
   @override
+  void didUpdateWidget(covariant ChatScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.conversationId == widget.conversationId) return;
+    ref
+        .read(messageNotifierProvider.notifier)
+        .leaveConversation(oldWidget.conversationId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      ref
+          .read(messageNotifierProvider.notifier)
+          .initConversation(widget.conversationId);
+      ref
+          .read(conversationListProvider.notifier)
+          .markConversationRead(widget.conversationId);
+    });
+  }
+
+  MessageNotifier? _messageNotifier;
+
+  @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _typingTimer?.cancel();
+    _messageNotifier?.leaveConversation(widget.conversationId);
     _textController.dispose();
     _scrollController.dispose();
     _focusNode.dispose();
-    _typingTimer?.cancel();
     super.dispose();
   }
 
-  // ── Scroll to bottom ─────────────────────────────────────────────────────────
+  // â”€â”€ Scroll to bottom â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   void _scrollToBottom({bool animate = true}) {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -62,7 +92,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       if (animate) {
         _scrollController.animateTo(
           _scrollController.position.maxScrollExtent,
-          duration: const Duration(milliseconds: 250),
+          duration: Duration(milliseconds: 250),
           curve: Curves.easeOut,
         );
       } else {
@@ -71,7 +101,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
-  // ── Pagination: load older on top scroll ─────────────────────────────────────
+  // â”€â”€ Pagination: load older on top scroll â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   void _onScroll() {
     if (_scrollController.position.pixels <= 80) {
@@ -79,9 +109,16 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
           .read(messageNotifierProvider.notifier)
           .loadOlderMessages(widget.conversationId);
     }
+    final distanceFromBottom =
+        _scrollController.position.maxScrollExtent -
+        _scrollController.position.pixels;
+    final shouldShow = distanceFromBottom > 300;
+    if (shouldShow != _showScrollToBottom) {
+      setState(() => _showScrollToBottom = shouldShow);
+    }
   }
 
-  // ── Typing indicator logic ────────────────────────────────────────────────────
+  // â”€â”€ Typing indicator logic â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   void _onTextChanged(String value) {
     final notifier = ref.read(messageNotifierProvider.notifier);
@@ -90,7 +127,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
       notifier.sendTypingStarted(widget.conversationId);
     }
     _typingTimer?.cancel();
-    _typingTimer = Timer(const Duration(seconds: 2), () {
+    _typingTimer = Timer(Duration(seconds: 2), () {
       if (_isTyping) {
         _isTyping = false;
         notifier.sendTypingStopped(widget.conversationId);
@@ -98,7 +135,7 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     });
   }
 
-  // ── Send ─────────────────────────────────────────────────────────────────────
+  // â”€â”€ Send â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   void _sendMessage() {
     final body = _textController.text.trim();
@@ -124,15 +161,65 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     _scrollToBottom();
   }
 
-  // ──────────────────────────────────────────────────────────────────────────────
+  void _startCall({required bool isVideo}) {
+    final convState = ref.read(conversationListProvider);
+    final conv = convState.conversations
+        .where((c) => c.id == widget.conversationId)
+        .firstOrNull;
+    if (conv == null) return;
+    final participant = conv.participant;
+
+    if (participant.isBlocked) {
+      _showChatSnack('Unblock this contact before starting a call.');
+      return;
+    }
+    if (!participant.isActive) {
+      _showChatSnack('This account has been deactivated.');
+      return;
+    }
+
+    final call = ref.read(callProvider);
+    final engaged =
+        call.status != CallStatus.idle &&
+        call.status != CallStatus.ended &&
+        call.status != CallStatus.error;
+    if (engaged) {
+      if (call.conversationId == widget.conversationId) {
+        // The call for this chat is already running: show it instead of
+        // creating a second call.
+        context.push('/call/${widget.conversationId}');
+      } else {
+        _showChatSnack('You are already in a call.');
+      }
+      return;
+    }
+
+    ref
+        .read(callProvider.notifier)
+        .initiateCall(
+          conversationId: widget.conversationId,
+          targetUserId: participant.id,
+          targetUserName: participant.name,
+          isVideo: isVideo,
+        );
+    context.push('/call/${widget.conversationId}');
+  }
+
+  void _showChatSnack(String message) {
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
   // Build
-  // ──────────────────────────────────────────────────────────────────────────────
+  // â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
   @override
   Widget build(BuildContext context) {
     final messageMap = ref.watch(messageNotifierProvider);
-    final msgState =
-        messageMap[widget.conversationId] ?? const MessageListState();
+    final msgState = messageMap[widget.conversationId] ?? MessageListState();
     final authState = ref.watch(authNotifierProvider);
     final currentUserId = authState.user?.id ?? '';
 
@@ -144,6 +231,9 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
     final participantName = conv?.participant.name ?? 'Chat';
     final participantPhone = conv?.participant.phone ?? '';
     final isActive = conv?.participant.isActive ?? true;
+    final peerPresence = ref
+        .watch(presenceProvider)
+        .statusFor(conv?.participant.id);
 
     // Auto-scroll when new messages arrive
     ref.listen<Map<String, MessageListState>>(messageNotifierProvider, (
@@ -159,36 +249,58 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
 
     return Scaffold(
       backgroundColor: AppTheme.surface,
-      appBar: _ChatAppBar(
+      appBar: ChatAppBar(
         name: participantName,
         phone: isActive ? participantPhone : 'Deactivated Account',
         isActive: isActive,
-        peerOnline: msgState.peerOnline,
+        peerPresence: peerPresence,
         isTyping: msgState.isTyping,
+        canCall: isActive && !(conv?.participant.isBlocked ?? false),
         onBack: () => context.pop(),
+        onOpenInfo: () =>
+            context.push('/conversations/${widget.conversationId}/info'),
+        onVoiceCall: () => _startCall(isVideo: false),
+        onVideoCall: () => _startCall(isVideo: true),
       ),
       body: SafeArea(
         child: Column(
           children: [
-            // ── Message list ───────────────────────────────────────────────
+            // â”€â”€ Message list â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             Expanded(
-              child: _MessageList(
-                messages: msgState.messages,
-                currentUserId: currentUserId,
-                isLoading: msgState.isLoading,
-                hasMore: msgState.hasMore,
-                errorMessage: msgState.errorMessage,
-                scrollController: _scrollController,
-                onRetry: () => ref
-                    .read(messageNotifierProvider.notifier)
-                    .loadMessages(widget.conversationId),
+              child: Stack(
+                children: [
+                  _MessageList(
+                    messages: msgState.messages,
+                    currentUserId: currentUserId,
+                    isLoading: msgState.isLoading,
+                    hasMore: msgState.hasMore,
+                    errorMessage: msgState.errorMessage,
+                    scrollController: _scrollController,
+                    onRetry: () => ref
+                        .read(messageNotifierProvider.notifier)
+                        .loadMessages(widget.conversationId),
+                  ),
+                  if (_showScrollToBottom)
+                    Positioned(
+                      right: 12,
+                      bottom: 12,
+                      child: FloatingActionButton.small(
+                        key: Key('scroll_to_bottom_btn'),
+                        heroTag: 'chat_scroll_to_bottom',
+                        onPressed: () => _scrollToBottom(),
+                        backgroundColor: AppTheme.secondary,
+                        foregroundColor: Colors.white,
+                        child: Icon(Icons.keyboard_arrow_down_rounded),
+                      ),
+                    ),
+                ],
               ),
             ),
 
-            // ── Typing indicator ───────────────────────────────────────────
+            // â”€â”€ Typing indicator â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             if (msgState.isTyping) const _TypingBubble(),
 
-            // ── Send error ─────────────────────────────────────────────────
+            // â”€â”€ Send error â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
             if (msgState.sendError != null)
               _SendErrorBanner(
                 message: msgState.sendError!,
@@ -197,14 +309,21 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
                     .clearSendError(widget.conversationId),
               ),
 
-            // ── Input bar ──────────────────────────────────────────────────
-            _MessageInputBar(
-              controller: _textController,
-              focusNode: _focusNode,
-              isSending: msgState.sendStatus == MessageSendStatus.sending,
-              onChanged: _onTextChanged,
-              onSend: _sendMessage,
-            ),
+            // â”€â”€ Input bar â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+            if (conv?.participant.isBlocked ?? false)
+              _BlockedComposerNotice(
+                onOpenInfo: () => context.push(
+                  '/conversations/${widget.conversationId}/info',
+                ),
+              )
+            else
+              MessageInputBar(
+                controller: _textController,
+                focusNode: _focusNode,
+                isSending: msgState.sendStatus == MessageSendStatus.sending,
+                onChanged: _onTextChanged,
+                onSend: _sendMessage,
+              ),
           ],
         ),
       ),
@@ -212,106 +331,199 @@ class _ChatScreenState extends ConsumerState<ChatScreen>
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // AppBar
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
-class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
+enum _ChatCallAction { voice, video }
+
+class ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   final String name;
   final String phone;
   final bool isActive;
-  final bool peerOnline;
+  final PresenceStatus peerPresence;
   final bool isTyping;
+  final bool canCall;
   final VoidCallback onBack;
+  final VoidCallback onOpenInfo;
+  final VoidCallback onVoiceCall;
+  final VoidCallback onVideoCall;
 
-  const _ChatAppBar({
+  const ChatAppBar({
+    super.key,
     required this.name,
     required this.phone,
     required this.isActive,
-    required this.peerOnline,
+    required this.peerPresence,
     required this.isTyping,
+    required this.canCall,
     required this.onBack,
+    required this.onOpenInfo,
+    required this.onVoiceCall,
+    required this.onVideoCall,
   });
 
   @override
-  Size get preferredSize => const Size.fromHeight(kToolbarHeight);
+  Size get preferredSize => Size.fromHeight(kToolbarHeight);
 
   @override
   Widget build(BuildContext context) {
+    final width = MediaQuery.sizeOf(context).width;
+
+    // Keep the AppBar usable while the browser or a window is resized.
+    // AppBar lays out its trailing actions before the title, so the title must
+    // shrink (mainAxisSize.min + Flexible) instead of claiming every pixel and
+    // leaving the actions with a 1-2 px constraint. Below these thresholds
+    // secondary content is removed rather than allowed to overflow.
+    final showTitle = width >= 80;
+    final showAvatar = width >= 180;
+    final showCallActions = canCall && width >= 160;
+    final compactCallActions = width < 360;
+
+    final Widget? title = showTitle
+        ? InkWell(
+            key: const Key('chat_contact_info'),
+            borderRadius: BorderRadius.circular(12),
+            onTap: onOpenInfo,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showAvatar) ...[
+                    // Avatar with online dot
+                    Stack(
+                      children: [
+                        CircleAvatar(
+                          radius: 18,
+                          backgroundColor: AppTheme.primaryContainer,
+                          child: Text(
+                            name.isNotEmpty ? name[0].toUpperCase() : '?',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          bottom: 0,
+                          right: 0,
+                          child: Container(
+                            width: 10,
+                            height: 10,
+                            decoration: BoxDecoration(
+                              color: presenceColor(peerPresence),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: AppTheme.surface,
+                                width: 1.5,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    SizedBox(width: 12),
+                  ],
+                  Flexible(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: AppTheme.onSurface,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        Text(
+                          isTyping
+                              ? 'typing…'
+                              : peerPresence == PresenceStatus.inCall
+                              ? 'In a call'
+                              : peerPresence == PresenceStatus.online
+                              ? 'online'
+                              : phone,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            color: isTyping
+                                ? AppTheme.secondary
+                                : (isActive
+                                      ? AppTheme.onSurfaceVariant
+                                      : AppTheme.error),
+                            fontSize: 12,
+                            fontStyle: isTyping
+                                ? FontStyle.italic
+                                : FontStyle.normal,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          )
+        : null;
+
     return AppBar(
       backgroundColor: AppTheme.surface,
       elevation: 0,
       surfaceTintColor: Colors.transparent,
       leading: IconButton(
-        icon: const Icon(Icons.arrow_back_rounded, color: AppTheme.onSurface),
+        icon: Icon(Icons.arrow_back_rounded, color: AppTheme.onSurface),
         onPressed: onBack,
       ),
-      title: Row(
-        children: [
-          // Avatar with online dot
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 18,
-                backgroundColor: AppTheme.primaryContainer,
-                child: Text(
-                  name.isNotEmpty ? name[0].toUpperCase() : '?',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
+      titleSpacing: 0,
+      title: title,
+      actions: [
+        if (showCallActions)
+          if (compactCallActions)
+            PopupMenuButton<_ChatCallAction>(
+              key: const Key('chat_call_menu'),
+              tooltip: 'Call options',
+              icon: Icon(Icons.call_rounded, color: AppTheme.onSurface),
+              onSelected: (action) {
+                if (action == _ChatCallAction.voice) {
+                  onVoiceCall();
+                } else {
+                  onVideoCall();
+                }
+              },
+              itemBuilder: (context) => [
+                PopupMenuItem(
+                  key: const Key('chat_call_voice'),
+                  value: _ChatCallAction.voice,
+                  child: const Text('Voice Call'),
                 ),
-              ),
-              if (peerOnline)
-                Positioned(
-                  bottom: 0,
-                  right: 0,
-                  child: Container(
-                    width: 10,
-                    height: 10,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF22C55E),
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppTheme.surface, width: 1.5),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(
-                    color: AppTheme.onSurface,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                  ),
-                  overflow: TextOverflow.ellipsis,
-                ),
-                Text(
-                  isTyping ? 'typing…' : (peerOnline ? 'online' : phone),
-                  style: TextStyle(
-                    color: isTyping
-                        ? AppTheme.secondary
-                        : (isActive
-                              ? AppTheme.onSurfaceVariant
-                              : AppTheme.error),
-                    fontSize: 12,
-                    fontStyle: isTyping ? FontStyle.italic : FontStyle.normal,
-                  ),
+                PopupMenuItem(
+                  key: const Key('chat_call_video'),
+                  value: _ChatCallAction.video,
+                  child: const Text('Video Call'),
                 ),
               ],
+            )
+          else ...[
+            IconButton(
+              icon: Icon(Icons.phone_rounded, color: AppTheme.onSurface),
+              tooltip: 'Voice Call',
+              onPressed: onVoiceCall,
             ),
-          ),
-        ],
-      ),
+            IconButton(
+              icon: Icon(Icons.videocam_rounded, color: AppTheme.onSurface),
+              tooltip: 'Video Call',
+              onPressed: onVideoCall,
+            ),
+          ],
+      ],
       bottom: PreferredSize(
-        preferredSize: const Size.fromHeight(1),
+        preferredSize: Size.fromHeight(1),
         child: Divider(
           height: 1,
           color: AppTheme.outlineVariant.withValues(alpha: 0.5),
@@ -321,9 +533,9 @@ class _ChatAppBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Message list
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _MessageList extends StatelessWidget {
   final List<MessageModel> messages;
@@ -347,13 +559,13 @@ class _MessageList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (isLoading && messages.isEmpty) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+      return Center(child: CircularProgressIndicator(strokeWidth: 2));
     }
 
     if (errorMessage != null && messages.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
@@ -362,17 +574,17 @@ class _MessageList extends StatelessWidget {
                 size: 48,
                 color: AppTheme.onSurfaceVariant.withValues(alpha: 0.5),
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12),
               Text(
                 errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.onSurfaceVariant),
+                style: TextStyle(color: AppTheme.onSurfaceVariant),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               TextButton.icon(
                 onPressed: onRetry,
-                icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                icon: Icon(Icons.refresh),
+                label: Text('Retry'),
               ),
             ],
           ),
@@ -386,12 +598,12 @@ class _MessageList extends StatelessWidget {
 
     return ListView.builder(
       controller: scrollController,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       itemCount: messages.length + (hasMore ? 1 : 0),
       itemBuilder: (context, index) {
         // Load-more indicator at top
         if (hasMore && index == 0) {
-          return const Padding(
+          return Padding(
             padding: EdgeInsets.symmetric(vertical: 8),
             child: Center(
               child: SizedBox(
@@ -422,13 +634,15 @@ class _MessageList extends StatelessWidget {
   }
 
   bool _isSameDay(DateTime a, DateTime b) {
-    return a.year == b.year && a.month == b.month && a.day == b.day;
+    final la = a.toLocal();
+    final lb = b.toLocal();
+    return la.year == lb.year && la.month == lb.month && la.day == lb.day;
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Empty state
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _EmptyState extends StatelessWidget {
   const _EmptyState();
@@ -440,7 +654,7 @@ class _EmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.all(24),
             decoration: BoxDecoration(
               color: AppTheme.surfaceContainerHighest,
               shape: BoxShape.circle,
@@ -451,8 +665,8 @@ class _EmptyState extends StatelessWidget {
               color: AppTheme.secondary.withValues(alpha: 0.5),
             ),
           ),
-          const SizedBox(height: 16),
-          const Text(
+          SizedBox(height: 16),
+          Text(
             'No messages yet',
             style: TextStyle(
               color: AppTheme.onSurfaceVariant,
@@ -460,8 +674,8 @@ class _EmptyState extends StatelessWidget {
               fontWeight: FontWeight.w500,
             ),
           ),
-          const SizedBox(height: 6),
-          const Text(
+          SizedBox(height: 6),
+          Text(
             'Send the first message below',
             style: TextStyle(color: AppTheme.onSurfaceVariant, fontSize: 13),
           ),
@@ -471,9 +685,9 @@ class _EmptyState extends StatelessWidget {
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Date separator
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _DateSeparator extends StatelessWidget {
   final DateTime date;
@@ -483,41 +697,56 @@ class _DateSeparator extends StatelessWidget {
   String _label() {
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
-    final d = DateTime(date.year, date.month, date.day);
+    final local = date.toLocal();
+    final d = DateTime(local.year, local.month, local.day);
     final diff = today.difference(d).inDays;
     if (diff == 0) return 'Today';
     if (diff == 1) return 'Yesterday';
-    return '${date.day}/${date.month}/${date.year}';
+    const monthNames = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${local.day} ${monthNames[local.month - 1]} ${local.year}';
   }
 
   @override
   Widget build(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
+      padding: EdgeInsets.symmetric(vertical: 12),
       child: Row(
         children: [
-          const Expanded(child: Divider(color: AppTheme.outlineVariant)),
+          Expanded(child: Divider(color: AppTheme.outlineVariant)),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: EdgeInsets.symmetric(horizontal: 12),
             child: Text(
               _label(),
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 11,
                 color: AppTheme.onSurfaceVariant,
                 fontWeight: FontWeight.w500,
               ),
             ),
           ),
-          const Expanded(child: Divider(color: AppTheme.outlineVariant)),
+          Expanded(child: Divider(color: AppTheme.outlineVariant)),
         ],
       ),
     );
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Message bubble
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _MessageBubble extends StatelessWidget {
   final MessageModel message;
@@ -530,14 +759,14 @@ class _MessageBubble extends StatelessWidget {
     final isDeleted = message.isDeleted;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: 2),
       child: Row(
         mainAxisAlignment: isSelf
             ? MainAxisAlignment.end
             : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          if (!isSelf) const SizedBox(width: 4),
+          if (!isSelf) SizedBox(width: 4),
           ConstrainedBox(
             constraints: BoxConstraints(
               maxWidth: MediaQuery.of(context).size.width * 0.72,
@@ -547,17 +776,14 @@ class _MessageBubble extends StatelessWidget {
                   ? () => _showMessageOptions(context)
                   : null,
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 9,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 9),
                 decoration: BoxDecoration(
                   color: isSelf
                       ? AppTheme.secondary
                       : AppTheme.surfaceContainerHigh,
                   borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(18),
-                    topRight: const Radius.circular(18),
+                    topLeft: Radius.circular(18),
+                    topRight: Radius.circular(18),
                     bottomLeft: Radius.circular(isSelf ? 18 : 4),
                     bottomRight: Radius.circular(isSelf ? 4 : 18),
                   ),
@@ -566,7 +792,7 @@ class _MessageBubble extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   children: [
                     Text(
-                      isDeleted ? '🚫 Message deleted' : message.body,
+                      isDeleted ? '\u{1F6AB} Message deleted' : message.body,
                       style: TextStyle(
                         color: isDeleted
                             ? (isSelf
@@ -580,7 +806,7 @@ class _MessageBubble extends StatelessWidget {
                         height: 1.4,
                       ),
                     ),
-                    const SizedBox(height: 3),
+                    SizedBox(height: 3),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -594,7 +820,7 @@ class _MessageBubble extends StatelessWidget {
                           ),
                         ),
                         if (isSelf) ...[
-                          const SizedBox(width: 4),
+                          SizedBox(width: 4),
                           _StatusTick(status: message.status),
                         ],
                       ],
@@ -604,7 +830,7 @@ class _MessageBubble extends StatelessWidget {
               ),
             ),
           ),
-          if (isSelf) const SizedBox(width: 4),
+          if (isSelf) SizedBox(width: 4),
         ],
       ),
     );
@@ -618,24 +844,21 @@ class _MessageBubble extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.copy_rounded),
-              title: const Text('Copy text'),
+              leading: Icon(Icons.copy_rounded),
+              title: Text('Copy text'),
               onTap: () {
                 Clipboard.setData(ClipboardData(text: message.body));
                 Navigator.pop(ctx);
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('Copied to clipboard')),
-                );
+                ScaffoldMessenger.of(
+                  context,
+                ).showSnackBar(SnackBar(content: Text('Copied to clipboard')));
               },
             ),
             // Delete option (Phase 5 scope)
             Consumer(
               builder: (context, ref, _) => ListTile(
-                leading: const Icon(
-                  Icons.delete_outline,
-                  color: AppTheme.error,
-                ),
-                title: const Text(
+                leading: Icon(Icons.delete_outline, color: AppTheme.error),
+                title: Text(
                   'Delete message',
                   style: TextStyle(color: AppTheme.error),
                 ),
@@ -655,22 +878,22 @@ class _MessageBubble extends StatelessWidget {
     showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Delete message?'),
-        content: const Text('This cannot be undone.'),
+        title: Text('Delete message?'),
+        content: Text('This cannot be undone.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx),
-            child: const Text('Cancel'),
+            child: Text('Cancel'),
           ),
           TextButton(
             onPressed: () {
               Navigator.pop(ctx);
               ref
                   .read(messageNotifierProvider.notifier)
-                  .loadMessages(message.conversationId);
+                  .deleteMessage(message.conversationId, message.id);
             },
             style: TextButton.styleFrom(foregroundColor: AppTheme.error),
-            child: const Text('Delete'),
+            child: Text('Delete'),
           ),
         ],
       ),
@@ -685,9 +908,9 @@ class _MessageBubble extends StatelessWidget {
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Read/delivery tick indicator
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _StatusTick extends StatelessWidget {
   final String status;
@@ -698,30 +921,26 @@ class _StatusTick extends StatelessWidget {
   Widget build(BuildContext context) {
     switch (status) {
       case 'read':
-        return const Icon(
-          Icons.done_all_rounded,
-          size: 14,
-          color: Color(0xFF93C5FD), // light blue
-        );
+        return Icon(Icons.done_all_rounded, size: 14, color: Colors.white);
       case 'delivered':
         return Icon(
           Icons.done_all_rounded,
           size: 14,
-          color: Colors.white.withValues(alpha: 0.7),
+          color: Colors.white.withValues(alpha: 0.55),
         );
       default: // sent / optimistic
         return Icon(
           Icons.done_rounded,
           size: 14,
-          color: Colors.white.withValues(alpha: 0.5),
+          color: Colors.white.withValues(alpha: 0.55),
         );
     }
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Typing bubble
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 class _TypingBubble extends StatefulWidget {
   const _TypingBubble();
@@ -739,7 +958,7 @@ class _TypingBubbleState extends State<_TypingBubble>
     super.initState();
     _ctrl = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: Duration(milliseconds: 900),
     )..repeat(reverse: true);
   }
 
@@ -754,12 +973,12 @@ class _TypingBubbleState extends State<_TypingBubble>
     return Align(
       alignment: Alignment.centerLeft,
       child: Padding(
-        padding: const EdgeInsets.only(left: 16, bottom: 4),
+        padding: EdgeInsets.only(left: 16, bottom: 4),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          padding: EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             color: AppTheme.surfaceContainerHigh,
-            borderRadius: const BorderRadius.only(
+            borderRadius: BorderRadius.only(
               topLeft: Radius.circular(18),
               topRight: Radius.circular(18),
               bottomLeft: Radius.circular(4),
@@ -776,7 +995,7 @@ class _TypingBubbleState extends State<_TypingBubble>
                   final val = ((_ctrl.value + delay) % 1.0);
                   final offset = val < 0.5 ? val * 2 : (1 - val) * 2;
                   return Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 2),
+                    padding: EdgeInsets.symmetric(horizontal: 2),
                     child: Transform.translate(
                       offset: Offset(0, -4 * offset),
                       child: Container(
@@ -801,9 +1020,48 @@ class _TypingBubbleState extends State<_TypingBubble>
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Send error banner
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+
+class _BlockedComposerNotice extends StatelessWidget {
+  final VoidCallback onOpenInfo;
+
+  const _BlockedComposerNotice({required this.onOpenInfo});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Container(
+      key: const Key('blocked_composer_notice'),
+      padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
+      decoration: BoxDecoration(
+        color: colorScheme.surface,
+        border: Border(
+          top: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.4),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.block_rounded, size: 18, color: colorScheme.error),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'You blocked this contact. Unblock to send messages.',
+              style: TextStyle(
+                fontSize: 13,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+          TextButton(onPressed: onOpenInfo, child: const Text('Unblock')),
+        ],
+      ),
+    );
+  }
+}
 
 class _SendErrorBanner extends StatelessWidget {
   final String message;
@@ -815,22 +1073,22 @@ class _SendErrorBanner extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       color: AppTheme.errorContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       child: Row(
         children: [
-          const Icon(Icons.error_outline, color: AppTheme.error, size: 16),
-          const SizedBox(width: 8),
+          Icon(Icons.error_outline, color: AppTheme.error, size: 16),
+          SizedBox(width: 8),
           Expanded(
             child: Text(
               message,
-              style: const TextStyle(color: AppTheme.error, fontSize: 12),
+              style: TextStyle(color: AppTheme.error, fontSize: 12),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.close, size: 16, color: AppTheme.error),
+            icon: Icon(Icons.close, size: 16, color: AppTheme.error),
             onPressed: onDismiss,
             padding: EdgeInsets.zero,
-            constraints: const BoxConstraints(),
+            constraints: BoxConstraints(),
           ),
         ],
       ),
@@ -838,163 +1096,6 @@ class _SendErrorBanner extends StatelessWidget {
   }
 }
 
-// ──────────────────────────────────────────────────────────────────────────────
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 // Message input bar
-// ──────────────────────────────────────────────────────────────────────────────
-
-class _MessageInputBar extends StatefulWidget {
-  final TextEditingController controller;
-  final FocusNode focusNode;
-  final bool isSending;
-  final ValueChanged<String> onChanged;
-  final VoidCallback onSend;
-
-  const _MessageInputBar({
-    required this.controller,
-    required this.focusNode,
-    required this.isSending,
-    required this.onChanged,
-    required this.onSend,
-  });
-
-  @override
-  State<_MessageInputBar> createState() => _MessageInputBarState();
-}
-
-class _MessageInputBarState extends State<_MessageInputBar> {
-  int _charCount = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    widget.controller.addListener(() {
-      setState(() {
-        _charCount = widget.controller.text.length;
-      });
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final remaining = 144 - _charCount;
-    final isOverLimit = remaining < 0;
-
-    return Container(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-      decoration: BoxDecoration(
-        color: AppTheme.surface,
-        border: Border(
-          top: BorderSide(
-            color: AppTheme.outlineVariant.withValues(alpha: 0.4),
-          ),
-        ),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // Text field
-          Expanded(
-            child: Container(
-              constraints: const BoxConstraints(maxHeight: 120),
-              decoration: BoxDecoration(
-                color: AppTheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(
-                  color: isOverLimit
-                      ? AppTheme.error
-                      : AppTheme.outlineVariant.withValues(alpha: 0.5),
-                ),
-              ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: widget.controller,
-                      focusNode: widget.focusNode,
-                      maxLines: null,
-                      maxLength: 144,
-                      buildCounter: (
-                        _, {
-                        required currentLength,
-                        required isFocused,
-                        maxLength,
-                      }) => null, // hide default counter
-                      style: const TextStyle(
-                        color: AppTheme.onSurface,
-                        fontSize: 15,
-                      ),
-                      decoration: const InputDecoration(
-                        hintText: 'Message',
-                        hintStyle: TextStyle(color: AppTheme.onSurfaceVariant),
-                        contentPadding: EdgeInsets.fromLTRB(16, 10, 8, 10),
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                      ),
-                      onChanged: widget.onChanged,
-                      textInputAction: TextInputAction.newline,
-                    ),
-                  ),
-                  // Char counter hint when near limit
-                  if (_charCount > 100)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8, bottom: 10),
-                      child: Text(
-                        '$remaining',
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isOverLimit
-                              ? AppTheme.error
-                              : AppTheme.onSurfaceVariant,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // Send button
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            child: Material(
-              color: (_charCount == 0 || isOverLimit)
-                  ? AppTheme.surfaceContainerHighest
-                  : AppTheme.secondary,
-              shape: const CircleBorder(),
-              child: InkWell(
-                customBorder: const CircleBorder(),
-                onTap: (widget.isSending || _charCount == 0 || isOverLimit)
-                    ? null
-                    : widget.onSend,
-                child: Padding(
-                  padding: const EdgeInsets.all(10),
-                  child: widget.isSending
-                      ? const SizedBox(
-                          width: 22,
-                          height: 22,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            color: Colors.white,
-                          ),
-                        )
-                      : Icon(
-                          Icons.send_rounded,
-                          size: 22,
-                          color: (_charCount == 0 || isOverLimit)
-                              ? AppTheme.onSurfaceVariant
-                              : Colors.white,
-                        ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
+// â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€

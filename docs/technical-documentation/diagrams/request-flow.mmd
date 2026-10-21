@@ -1,0 +1,22 @@
+sequenceDiagram
+  autonumber
+  participant C as Flutter client
+  participant R as FastAPI router
+  participant D as Dependency layer
+  participant S as Domain service
+  participant DB as SQL Server
+
+  C->>R: HTTPS request + Bearer access token
+  R->>D: Resolve principal
+  D->>D: Decode JWT, check type and expiry
+  D->>DB: SELECT session, user
+  DB-->>D: Session and user rows
+  D->>D: Reject revoked session, inactive or unverified user
+  D-->>R: Authenticated principal
+  R->>R: Pydantic request validation
+  R->>S: Call service with principal and validated input
+  S->>DB: Transaction, constraints, row locks
+  DB-->>S: Committed result
+  S-->>R: Response schema
+  R-->>C: JSON response with HTTP status
+  Note over R,C: 4xx for validation, auth and policy failures. 5xx for unhandled errors
