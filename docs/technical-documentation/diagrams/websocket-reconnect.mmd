@@ -1,0 +1,18 @@
+flowchart TD
+  A["Open WSS /api/v1/ws?token=JWT"] --> B{"HTTP 403?"}
+  B -- "yes" --> C["Fetch current access token<br/>from token provider"]
+  C --> D{"Token changed?"}
+  D -- "yes" --> A
+  D -- "no" --> E["Stop retrying<br/>authentication rejected"]
+  B -- "no" --> F{"Socket open?"}
+  F -- "no" --> G["Increment attempt"]
+  G --> H{"Attempts > 5?"}
+  H -- "yes" --> I["Reconnect exhausted<br/>surface offline state"]
+  H -- "no" --> J["Backoff: 0.5s, 1s, 2s, 4s, 8s<br/>capped at 30s"]
+  J --> A
+  F -- "yes" --> K["Emit connected<br/>reset attempt counter"]
+  K --> L["Conversation entry or reconnect<br/>calls REST catch-up by sequence"]
+  L --> M["Apply message.created, delivered, read,<br/>typing and presence events"]
+  M --> N{"Socket closed?"}
+  N -- "yes" --> G
+  N -- "no" --> M

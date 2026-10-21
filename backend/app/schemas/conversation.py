@@ -28,6 +28,21 @@ class ConversationParticipantSummary(BaseModel):
     avatar_url: str | None = None
     is_active: bool = True
     is_blocked: bool = False
+    is_online: bool = False
+    in_call: bool = False
+
+
+class LastMessageSummary(BaseModel):
+    """Preview of the most recent message in a conversation."""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: str
+    sender_id: str
+    body: str
+    status: str
+    created_at: datetime
+    is_deleted: bool = False
 
 
 class ConversationSummaryResponse(BaseModel):
@@ -43,6 +58,7 @@ class ConversationSummaryResponse(BaseModel):
     created_at: datetime
     updated_at: datetime
     last_activity_at: datetime
+    last_message: LastMessageSummary | None = None
 
 
 class ConversationDetailResponse(BaseModel):

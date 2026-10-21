@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/legal/legal_links.dart';
 
 class WelcomeScreen extends StatelessWidget {
   const WelcomeScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
-      backgroundColor: AppColors.surface,
+      backgroundColor: colorScheme.surface,
       body: SafeArea(
         child: LayoutBuilder(
           builder: (context, constraints) => SingleChildScrollView(
@@ -30,11 +32,13 @@ class WelcomeScreen extends StatelessWidget {
                           width: 80,
                           height: 80,
                           decoration: BoxDecoration(
-                            color: AppColors.primaryContainer,
+                            color: colorScheme.primaryContainer,
                             borderRadius: BorderRadius.circular(20),
                             boxShadow: [
                               BoxShadow(
-                                color: AppColors.primary.withValues(alpha: 0.2),
+                                color: colorScheme.primary.withValues(
+                                  alpha: 0.2,
+                                ),
                                 blurRadius: 20,
                                 offset: const Offset(0, 8),
                               ),
@@ -55,14 +59,14 @@ class WelcomeScreen extends StatelessWidget {
                         Text(
                           'Fast, direct, real-time messaging.',
                           style: Theme.of(context).textTheme.headlineSmall
-                              ?.copyWith(color: AppColors.secondary),
+                              ?.copyWith(color: colorScheme.secondary),
                         ),
                         const SizedBox(height: 16),
                         Text(
                           'Stay in touch with the people who matter to you.',
                           textAlign: TextAlign.center,
                           style: Theme.of(context).textTheme.bodyMedium
-                              ?.copyWith(color: AppColors.onSurfaceVariant),
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                         ),
                       ],
                     ),
@@ -90,8 +94,8 @@ class WelcomeScreen extends StatelessWidget {
                           key: const Key('welcome_login_btn'),
                           onPressed: () => context.push('/login'),
                           style: OutlinedButton.styleFrom(
-                            backgroundColor: AppColors.surfaceContainerHigh,
-                            foregroundColor: AppColors.primary,
+                            backgroundColor: colorScheme.surfaceContainerHigh,
+                            foregroundColor: colorScheme.primary,
                             side: BorderSide.none,
                             minimumSize: const Size.fromHeight(48),
                             shape: const StadiumBorder(),
@@ -111,6 +115,8 @@ class WelcomeScreen extends StatelessWidget {
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(fontSize: 11),
                         ),
+                        const SizedBox(height: 8),
+                        const Center(child: LegalLinks()),
                       ],
                     ),
                   ],

@@ -9,6 +9,7 @@ from sqlalchemy import (
     ForeignKey,
     Index,
     String,
+    Unicode,
     UniqueConstraint,
 )
 from sqlalchemy.orm import relationship
@@ -43,12 +44,17 @@ class Message(Base):
         BigInteger,
         nullable=False,
     )
+    # The product rule is "144 characters" where a character is one Unicode
+    # code point (an emoji counts as one). SQL Server counts NVARCHAR in
+    # UTF-16 code units, so 144 code points can require up to 288 units.
+    # The column is sized accordingly; the API validation enforces 144
+    # code points.
     body = Column(
-        String(144),
+        Unicode(288),
         nullable=False,
     )
     status = Column(
-        String(20),
+        Unicode(20),
         default="sent",
         nullable=False,
     )  # 'sent', 'delivered', 'read'

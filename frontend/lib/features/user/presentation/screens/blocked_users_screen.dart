@@ -25,12 +25,12 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
     showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Unblock Contact'),
+        title: Text('Unblock Contact'),
         content: Text('Are you sure you want to unblock ${user.name}?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text('Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -50,7 +50,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                 );
               }
             },
-            child: const Text('Unblock'),
+            child: Text('Unblock'),
           ),
         ],
       ),
@@ -62,18 +62,18 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
     final blockedState = ref.watch(blockedUsersNotifierProvider);
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Blocked Contacts')),
+      appBar: AppBar(title: Text('Blocked Contacts')),
       body: blockedState.isLoading
-          ? const Center(child: CircularProgressIndicator())
+          ? Center(child: CircularProgressIndicator())
           : blockedState.error != null
-          ? const Center(
+          ? Center(
               child: Text(
                 'Could not load blocked contacts. Please try again.',
                 style: TextStyle(color: AppTheme.error),
               ),
             )
           : blockedState.blockedUsers.isEmpty
-          ? const Center(
+          ? Center(
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
@@ -94,9 +94,9 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
               ),
             )
           : ListView.separated(
-              padding: const EdgeInsets.all(16),
+              padding: EdgeInsets.all(16),
               itemCount: blockedState.blockedUsers.length,
-              separatorBuilder: (context, index) => const SizedBox(height: 8),
+              separatorBuilder: (context, index) => SizedBox(height: 8),
               itemBuilder: (context, index) {
                 final user = blockedState.blockedUsers[index];
                 return Card(
@@ -110,7 +110,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                       backgroundColor: AppTheme.errorContainer,
                       child: Text(
                         user.name.isNotEmpty ? user.name[0].toUpperCase() : '?',
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: AppTheme.error,
                           fontWeight: FontWeight.bold,
                         ),
@@ -118,15 +118,12 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                     ),
                     title: Text(
                       user.name,
-                      style: const TextStyle(fontWeight: FontWeight.bold),
+                      style: TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    subtitle: Text(
-                      user.phone,
-                      style: const TextStyle(fontSize: 12),
-                    ),
+                    subtitle: Text(user.phone, style: TextStyle(fontSize: 12)),
                     trailing: OutlinedButton(
                       style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(
+                        padding: EdgeInsets.symmetric(
                           horizontal: 12,
                           vertical: 6,
                         ),
@@ -134,10 +131,7 @@ class _BlockedUsersScreenState extends ConsumerState<BlockedUsersScreen> {
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                       ),
                       onPressed: () => _showUnblockDialog(user),
-                      child: const Text(
-                        'Unblock',
-                        style: TextStyle(fontSize: 12),
-                      ),
+                      child: Text('Unblock', style: TextStyle(fontSize: 12)),
                     ),
                   ),
                 );

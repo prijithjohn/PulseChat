@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
+import 'package:pulsechat/core/presence/presence_provider.dart';
 import 'package:pulsechat/features/call/data/call_service.dart';
 import 'package:pulsechat/features/call/domain/models/call_state.dart';
 import 'package:pulsechat/features/call/presentation/providers/call_provider.dart';
@@ -389,6 +390,104 @@ void main() {
       expect(container.read(callProvider).status, CallStatus.ended);
       expect(remoteRenderer.srcObject, isNull);
       expect(service.cleanupCalled, isTrue);
+    });
+
+    test('call activity marks the peer in-call and restores online on end', () {
+      final service = _FakeCallService();
+      final container = _createContainer(
+        service,
+        initialState: const CallState(),
+        alertController: _FakeAlertController(),
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(callProvider.notifier);
+
+      _emitIncomingCall(notifier);
+      expect(
+        container.read(presenceProvider).statusFor('peer-9'),
+        PresenceStatus.inCall,
+      );
+
+      notifier.rejectCall();
+      expect(
+        container.read(presenceProvider).statusFor('peer-9'),
+        PresenceStatus.online,
+      );
+    });
+
+    test('offline peers report a plain-language unavailable message', () {
+      final container = _createContainer(
+        _FakeCallService(),
+        initialState: const CallState(),
+        alertController: _FakeAlertController(),
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(callProvider.notifier);
+      _emitIncomingCall(notifier);
+
+      notifier.handleWsEventForTesting({
+        'type': 'call.unavailable',
+        'payload': {
+          'call_id': 'incoming-call-1',
+          'conversation_id': 'conversation-9',
+          'reason': 'offline',
+          'state_version': 2,
+        },
+      });
+
+      expect(container.read(callProvider).status, CallStatus.error);
+      expect(container.read(callProvider).errorMessage, 'User is offline');
+    });
+
+    test('a failed call to an offline peer keeps them offline', () async {
+      final service = _FakeCallService()..failInitiation = true;
+      final container = _createContainer(
+        service,
+        initialState: const CallState(),
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(callProvider.notifier)
+          .initiateCall(
+            conversationId: 'conversation-1',
+            targetUserId: 'peer-2',
+            targetUserName: 'Bob',
+            isVideo: false,
+          );
+
+      expect(container.read(callProvider).status, CallStatus.error);
+      // The peer was never flagged in-call, so teardown must not invent
+      // an "online" state for a user the server reported offline.
+      expect(
+        container.read(presenceProvider).statusFor('peer-2'),
+        PresenceStatus.offline,
+      );
+    });
+
+    test('a finished call resets to idle without re-signalling', () {
+      final service = _FakeCallService();
+      final container = _createContainer(
+        service,
+        initialState: const CallState(
+          status: CallStatus.error,
+          callId: 'call-1',
+          conversationId: 'conversation-1',
+          peerId: 'peer-2',
+          errorMessage: 'User is offline',
+        ),
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(callProvider.notifier);
+
+      // endCall is a no-op for an already-finished call...
+      notifier.endCall();
+      expect(container.read(callProvider).status, CallStatus.error);
+      expect(service.endCallCount, 0);
+
+      // ...but the screen's dismissal path returns to a clean idle state.
+      notifier.resetCallState();
+      expect(container.read(callProvider).isIdle, isTrue);
     });
   });
 }

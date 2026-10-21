@@ -6,9 +6,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:pulsechat/features/auth/domain/models/auth_state.dart';
 import 'package:pulsechat/features/auth/domain/models/user_model.dart';
 import 'package:pulsechat/features/auth/presentation/providers/auth_provider.dart';
+import 'package:pulsechat/features/conversation/data/conversation_repository.dart';
 import 'package:pulsechat/features/conversation/data/message_repository.dart';
 import 'package:pulsechat/features/conversation/data/ws_service.dart';
+import 'package:pulsechat/features/conversation/domain/models/conversation_participant_summary.dart';
+import 'package:pulsechat/features/conversation/domain/models/conversation_summary.dart';
 import 'package:pulsechat/features/conversation/domain/models/message_model.dart';
+import 'package:pulsechat/features/conversation/presentation/providers/conversation_provider.dart';
 import 'package:pulsechat/features/conversation/presentation/providers/message_provider.dart';
 
 void main() {
@@ -33,6 +37,57 @@ void main() {
             .messages;
         expect(messages, hasLength(1));
         expect(messages.single.id, 'message-1');
+      },
+    );
+
+    test(
+      'adds a peer-created conversation when its first message arrives',
+      () async {
+        final repository = _FakeMessageRepository();
+        final socket = _FakeWsService();
+        final now = DateTime.utc(2026, 10, 18);
+        final summary = ConversationSummary(
+          id: 'conversation-9',
+          participant: const ConversationParticipantSummary(
+            id: 'peer-1',
+            name: 'Peer One',
+            phone: '+15550002222',
+          ),
+          unreadCount: 1,
+          createdAt: now,
+          updatedAt: now,
+          lastActivityAt: now,
+          lastMessage: LastMessagePreview(
+            id: 'message-1',
+            senderId: 'peer-1',
+            body: 'Message 1',
+            status: 'sent',
+            createdAt: now,
+          ),
+        );
+        final container = _createContainer(
+          repository,
+          socket,
+          conversationSummaries: [summary],
+        );
+        addTearDown(container.dispose);
+
+        final message = _message(
+          sequence: 1,
+          id: 'message-1',
+          conversationId: 'conversation-9',
+        );
+        socket.emit('message.created', message);
+        await Future<void>.delayed(Duration.zero);
+        await Future<void>.delayed(Duration.zero);
+
+        final conversations = container
+            .read(conversationListProvider)
+            .conversations;
+        expect(conversations.map((c) => c.id), contains('conversation-9'));
+        final row = conversations.firstWhere((c) => c.id == 'conversation-9');
+        expect(row.unreadCount, 1);
+        expect(row.lastMessage?.body, 'Message 1');
       },
     );
 
@@ -447,12 +502,116 @@ void main() {
       expect(untouched.isDeleted, isFalse);
     });
   });
+
+  group('MessageNotifier clear chat', () {
+    ConversationSummary summary() {
+      final now = DateTime.utc(2026, 10, 20);
+      return ConversationSummary(
+        id: 'conversation-1',
+        participant: const ConversationParticipantSummary(
+          id: 'peer-1',
+          name: 'Peer One',
+          phone: '+15550002222',
+        ),
+        unreadCount: 2,
+        createdAt: now,
+        updatedAt: now,
+        lastActivityAt: now,
+        lastMessage: LastMessagePreview(
+          id: 'message-3',
+          senderId: 'peer-1',
+          body: 'Message 3',
+          status: 'sent',
+          createdAt: now,
+        ),
+      );
+    }
+
+    test('clears the local copy only and ignores duplicate taps', () async {
+      final repository = _FakeMessageRepository()
+        ..messages = [
+          _message(sequence: 1, id: 'message-1'),
+          _message(sequence: 2, id: 'message-2'),
+          _message(sequence: 3, id: 'message-3'),
+        ];
+      final container = _createContainer(
+        repository,
+        _FakeWsService(),
+        conversationSummaries: [summary()],
+      );
+      addTearDown(container.dispose);
+
+      await container
+          .read(conversationListProvider.notifier)
+          .loadConversations();
+      final notifier = container.read(messageNotifierProvider.notifier);
+      await notifier.initConversation('conversation-1');
+      expect(
+        notifier.getConversationState('conversation-1').messages,
+        hasLength(3),
+      );
+      repository.pendingQueue.add('queued-1');
+
+      repository.clearChatGate = Completer<void>();
+      final first = notifier.clearChat('conversation-1');
+      final second = notifier.clearChat('conversation-1');
+      await Future<void>.delayed(Duration.zero);
+      expect(repository.clearChatCalls, 1);
+      repository.clearChatGate!.complete();
+      expect(await first, isNull);
+      expect(await second, isNull);
+
+      expect(repository.deleteCachedCalls, 1);
+      expect(repository.deletePendingCalls, 1);
+      expect(repository.pendingQueue, isEmpty);
+      expect(notifier.getConversationState('conversation-1').messages, isEmpty);
+
+      final inbox = container
+          .read(conversationListProvider)
+          .conversations
+          .firstWhere((c) => c.id == 'conversation-1');
+      expect(inbox.unreadCount, 0);
+      expect(inbox.lastMessage, isNull);
+
+      // Messages created after the clear are still delivered on refresh.
+      repository.messages = [_message(sequence: 4, id: 'message-4')];
+      await notifier.loadMessages('conversation-1');
+      expect(
+        notifier
+            .getConversationState('conversation-1')
+            .messages
+            .map((m) => m.id),
+        ['message-4'],
+      );
+    });
+
+    test('keeps the thread untouched when the clear request fails', () async {
+      final repository = _FakeMessageRepository()
+        ..messages = [_message(sequence: 1, id: 'message-1')]
+        ..clearFails = true;
+      final container = _createContainer(repository, _FakeWsService());
+      addTearDown(container.dispose);
+
+      final notifier = container.read(messageNotifierProvider.notifier);
+      await notifier.initConversation('conversation-1');
+
+      final error = await notifier.clearChat('conversation-1');
+
+      expect(error, isNotNull);
+      expect(repository.deleteCachedCalls, 0);
+      expect(
+        notifier.getConversationState('conversation-1').messages,
+        hasLength(1),
+      );
+    });
+  });
 }
 
 ProviderContainer _createContainer(
   _FakeMessageRepository repository,
   _FakeWsService socket, {
   String currentUserId = 'user-1',
+  List<ConversationSummary> conversationSummaries = const [],
 }) {
   final container = ProviderContainer(
     overrides: [
@@ -461,6 +620,9 @@ ProviderContainer _createContainer(
       ),
       authNotifierProvider.overrideWith(
         () => _AuthenticatedAuthNotifier(currentUserId),
+      ),
+      conversationRepositoryProvider.overrideWith(
+        (ref) => _FakeConversationRepository(conversationSummaries),
       ),
     ],
   );
@@ -473,9 +635,10 @@ MessageModel _message({
   required String id,
   String? clientMessageId,
   String senderId = 'peer-1',
+  String conversationId = 'conversation-1',
 }) => MessageModel(
   id: id,
-  conversationId: 'conversation-1',
+  conversationId: conversationId,
   senderId: senderId,
   clientMessageId: clientMessageId ?? 'client-$id',
   sequence: sequence,
@@ -503,6 +666,19 @@ class _AuthenticatedAuthNotifier extends AuthNotifier {
   );
 }
 
+class _FakeConversationRepository extends ConversationRepository {
+  _FakeConversationRepository(this.summaries) : super(dio: Dio());
+
+  final List<ConversationSummary> summaries;
+  int listCalls = 0;
+
+  @override
+  Future<List<ConversationSummary>> listConversations() async {
+    listCalls++;
+    return List<ConversationSummary>.of(summaries);
+  }
+}
+
 class _FakeMessageRepository extends MessageRepository {
   _FakeMessageRepository() : super(dio: Dio());
 
@@ -522,6 +698,31 @@ class _FakeMessageRepository extends MessageRepository {
   final List<String> pendingQueue = <String>[];
   final List<String> deletedMessageIds = <String>[];
   final List<MessageModel> cachedMessages = <MessageModel>[];
+  int clearChatCalls = 0;
+  int deleteCachedCalls = 0;
+  int deletePendingCalls = 0;
+  bool clearFails = false;
+  Completer<void>? clearChatGate;
+
+  @override
+  Future<void> clearChat({required String conversationId}) async {
+    clearChatCalls++;
+    final gate = clearChatGate;
+    if (gate != null) await gate.future;
+    if (clearFails) throw _httpFailure(500);
+  }
+
+  @override
+  Future<void> deleteCachedMessages(String conversationId) async {
+    deleteCachedCalls++;
+    cachedMessages.clear();
+  }
+
+  @override
+  Future<void> deletePendingOutgoingMessages(String conversationId) async {
+    deletePendingCalls++;
+    pendingQueue.clear();
+  }
 
   @override
   Future<({List<MessageModel> items, bool hasMore, int? lastSequence})>

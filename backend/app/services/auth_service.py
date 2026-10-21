@@ -20,7 +20,6 @@ from app.core.security import (
     verify_password,
 )
 from app.models.otp import OTPRecord
-from app.models.push_notification import PushDeviceToken
 from app.models.session import Session
 from app.models.user import User
 from app.schemas.auth import (
@@ -33,6 +32,7 @@ from app.schemas.auth import (
     UserResponse,
 )
 from app.services.email_service import email_service
+from app.services.push_notification_service import PushNotificationService
 
 
 class AuthService:
@@ -494,13 +494,10 @@ class AuthService:
         )
         if session:
             session.is_revoked = True
-            now = datetime.now(timezone.utc)
-            db.query(PushDeviceToken).filter(
-                PushDeviceToken.session_id == session.id
-            ).update(
-                {"is_active": False, "updated_at": now},
-                synchronize_session=False,
-            )
+            # The device-token registration belongs to this session: releasing
+            # it here stops pushes to the device that just logged out without
+            # touching the user's other device sessions.
+            PushNotificationService.disable_session_push(db, session.id)
             db.commit()
         return MessageResponse(status="logged_out", message="Successfully logged out.")
 

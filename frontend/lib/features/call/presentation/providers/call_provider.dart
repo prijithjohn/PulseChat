@@ -6,7 +6,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../../core/presence/presence_provider.dart';
 import '../../../../core/storage/token_storage.dart';
+import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../conversation/data/ws_service.dart';
 import '../../data/call_service.dart';
 import '../../domain/models/call_state.dart';
@@ -165,6 +167,11 @@ class CallNotifier extends Notifier<CallState> {
     }
   }
 
+  Future<String?> _getValidWsToken() async {
+    if (!ref.mounted) return null;
+    return ref.read(authRepositoryProvider).getValidAccessToken();
+  }
+
   Future<void> _connectWs() async {
     try {
       final token = await TokenStorage().getAccessToken();
@@ -188,6 +195,7 @@ class CallNotifier extends Notifier<CallState> {
       _ws = WsService(
         baseUrl,
         token,
+        tokenProvider: _getValidWsToken,
         reconnectBaseDelay: const Duration(milliseconds: 500),
         reconnectMaxDelay: const Duration(seconds: 5),
         maxReconnectAttempts: 5,
@@ -250,6 +258,7 @@ class CallNotifier extends Notifier<CallState> {
       );
       state = state.copyWith(status: CallStatus.active);
       _startDurationTimer();
+      _setPeerPresence(true);
       if (firstConnection &&
           service != null &&
           state.callId != null &&
@@ -308,6 +317,7 @@ class CallNotifier extends Notifier<CallState> {
             stateVersion: payload['state_version'] as int? ?? 0,
           );
           _alertController.startIncomingCall(callId: callId, isVideo: isVideo);
+          _setPeerPresence(true);
         }
         break;
 
@@ -346,6 +356,7 @@ class CallNotifier extends Notifier<CallState> {
           _mediaConnected = true;
           state = state.copyWith(status: CallStatus.active, clearError: true);
           _startDurationTimer();
+          _setPeerPresence(true);
         }
         break;
 
@@ -423,11 +434,29 @@ class CallNotifier extends Notifier<CallState> {
   }
 
   String _availabilityMessage(String? reason) => switch (reason) {
-    'offline' => 'This user is unavailable right now.',
+    'offline' => 'User is offline',
     'no_answer' => 'No answer. The call timed out.',
     'setup_timeout' => 'Call setup timed out.',
     _ => 'User is busy or unavailable.',
   };
+
+  /// Reflect the engaged peer's caller-visible call state in the presence map.
+  ///
+  /// Marking is unconditional while a call is engaged. On teardown we only
+  /// restore ``online`` when we had flagged the peer ``in_call`` — otherwise we
+  /// leave the seeded server state untouched (e.g. a peer that was offline).
+  void _setPeerPresence(bool inCall) {
+    final peerId = state.peerId;
+    if (peerId == null) return;
+    final notifier = ref.read(presenceProvider.notifier);
+    if (inCall) {
+      notifier.set(peerId, PresenceStatus.inCall);
+      return;
+    }
+    if (ref.read(presenceProvider).statusFor(peerId) == PresenceStatus.inCall) {
+      notifier.set(peerId, PresenceStatus.online);
+    }
+  }
 
   Future<void> _handleRemoteAnswer(Map<String, dynamic> sdp) async {
     try {
@@ -527,6 +556,7 @@ class CallNotifier extends Notifier<CallState> {
     _stopDurationTimer();
     _signalingGraceTimer?.cancel();
     _signalingGraceTimer = null;
+    _setPeerPresence(false);
     _pendingIncomingSdp = null;
     _acceptRequested = false;
     _localMediaReady = false;
@@ -687,6 +717,7 @@ class CallNotifier extends Notifier<CallState> {
     _connectedAt = null;
     _mediaConnected = false;
     _cleanupMedia();
+    _setPeerPresence(false);
     state = state.copyWith(status: CallStatus.ended);
   }
 
@@ -710,6 +741,7 @@ class CallNotifier extends Notifier<CallState> {
     _connectedAt = null;
     _mediaConnected = false;
     _cleanupMedia();
+    _setPeerPresence(false);
     state = state.copyWith(status: CallStatus.ended);
   }
 
@@ -739,6 +771,7 @@ class CallNotifier extends Notifier<CallState> {
     _mediaConnected = false;
     _cleanupMedia();
     _pendingIncomingSdp = null;
+    _setPeerPresence(false);
     state = const CallState();
   }
 

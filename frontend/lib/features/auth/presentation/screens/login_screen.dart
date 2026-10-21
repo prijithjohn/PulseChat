@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/legal/legal_links.dart';
 import '../providers/auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -41,12 +41,14 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
       context.go('/');
     } else {
       final error = ref.read(authNotifierProvider).errorMessage;
+      final colorScheme = Theme.of(context).colorScheme;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             error ?? 'Login failed. Please check your credentials.',
+            style: TextStyle(color: colorScheme.onError),
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: colorScheme.error,
         ),
       );
     }
@@ -55,6 +57,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       body: SafeArea(
@@ -71,7 +74,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     width: 64,
                     height: 64,
                     decoration: BoxDecoration(
-                      color: AppColors.primaryContainer,
+                      color: colorScheme.primaryContainer,
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: const Icon(
@@ -94,7 +97,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     'Sign in to your PulseChat account.',
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: AppColors.onSurfaceVariant),
+                        ?.copyWith(color: colorScheme.onSurfaceVariant),
                   ),
                 ),
                 const SizedBox(height: 32),
@@ -140,7 +143,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       child: Text(
                         'Forgot Password?',
                         style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                          color: AppColors.secondary,
+                          color: colorScheme.secondary,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -177,12 +180,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   key: const Key('login_submit_btn'),
                   onPressed: authState.isLoading ? null : _handleLogin,
                   child: authState.isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           height: 20,
                           width: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: colorScheme.onSecondary,
                           ),
                         )
                       : const Row(
@@ -217,6 +220,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                const Center(child: LegalLinks()),
               ],
             ),
           ),

@@ -54,9 +54,22 @@ class CallService {
   /// Open local microphone (and optionally camera).
   Future<MediaStream> openLocalMedia({required bool isVideo}) async {
     _localStream = await navigator.mediaDevices.getUserMedia({
-      'audio': true,
+      // Lightweight DSP keeps voice intelligible on both ends of the call.
+      'audio': {
+        'echoCancellation': true,
+        'noiseSuppression': true,
+        'autoGainControl': true,
+        'googEchoCancellation': true,
+        'googNoiseSuppression': true,
+        'googAutoGainControl': true,
+      },
       'video': isVideo
-          ? {'facingMode': 'user', 'width': 640, 'height': 480}
+          ? {
+              'facingMode': 'user',
+              'width': {'ideal': 1280, 'max': 1280},
+              'height': {'ideal': 720, 'max': 720},
+              'frameRate': {'ideal': 30, 'max': 30},
+            }
           : false,
     });
     return _localStream!;
@@ -108,7 +121,15 @@ class CallService {
   // ─── Peer Connection ─────────────────────────────────────────────────────────
 
   Future<RTCPeerConnection> _createPeerConnection() async {
-    final config = {'iceServers': _iceServers, 'sdpSemantics': 'unified-plan'};
+    final config = {
+      'iceServers': _iceServers,
+      'sdpSemantics': 'unified-plan',
+      // Max-bundle + rtcp-mux consolidate media onto as few transports as
+      // possible, which shortens ICE setup and stabilises the connection.
+      'bundlePolicy': 'max-bundle',
+      'rtcpMuxPolicy': 'require',
+      'iceCandidatePoolSize': 4,
+    };
     _remoteDescriptionReady = false;
     final pc = await createPeerConnection(config);
 
@@ -134,8 +155,40 @@ class CallService {
       }
     }
 
+    // Apply sensible send bitrates/framerate so quality stays stable on
+    // constrained networks without saturating the uplink.
+    await _tuneSenders(pc);
+
     _pc = pc;
     return pc;
+  }
+
+  Future<void> _tuneSenders(RTCPeerConnection pc) async {
+    try {
+      final senders = await pc.getSenders();
+      for (final sender in senders) {
+        final track = sender.track;
+        if (track == null) continue;
+        try {
+          final params = sender.parameters;
+          final encodings = params.encodings;
+          if (encodings == null || encodings.isEmpty) continue;
+          for (final encoding in encodings) {
+            if (track.kind == 'video') {
+              encoding.maxBitrate = 1500000;
+              encoding.maxFramerate = 30;
+            } else if (track.kind == 'audio') {
+              encoding.maxBitrate = 64000;
+            }
+          }
+          await sender.setParameters(params);
+        } catch (_) {
+          // Some platforms reject parameter tweaks; keep the default.
+        }
+      }
+    } catch (_) {
+      // getSenders is best-effort only.
+    }
   }
 
   // ─── Outgoing Call ───────────────────────────────────────────────────────────

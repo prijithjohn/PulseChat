@@ -5,6 +5,7 @@ import 'package:permission_handler/permission_handler.dart';
 import 'core/logging/error_logger.dart';
 import 'core/routing/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'core/theme/theme_preferences.dart';
 import 'features/auth/domain/models/auth_state.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
 import 'features/call/domain/models/call_state.dart';
@@ -42,6 +43,16 @@ class PulseChatApp extends ConsumerWidget {
         ref.watch(authNotifierProvider).status == AuthStatus.authenticated;
     ref.watch(pushNotificationCoordinatorProvider);
 
+    // Theme selection: Light / Dark / System default. The applied theme is
+    // bound so that the shared design tokens follow the selection, and
+    // MaterialApp applies it (including live system-theme changes when the
+    // user chose "System default").
+    final themeMode = ref.watch(themeModeProvider);
+    final platformBrightness =
+        WidgetsBinding.instance.platformDispatcher.platformBrightness;
+    final appliedTheme = resolveThemeData(themeMode, platformBrightness);
+    AppTheme.bindTheme(appliedTheme);
+
     if (isAuthenticated) {
       ref.listen<CallState>(callProvider, (previous, next) {
         if (next.status == CallStatus.incoming &&
@@ -64,6 +75,8 @@ class PulseChatApp extends ConsumerWidget {
     return MaterialApp.router(
       title: 'PulseChat',
       theme: AppTheme.lightTheme,
+      darkTheme: AppTheme.darkTheme,
+      themeMode: themeMode,
       scaffoldMessengerKey: rootScaffoldMessengerKey,
       routerConfig: router,
       debugShowCheckedModeBanner: false,

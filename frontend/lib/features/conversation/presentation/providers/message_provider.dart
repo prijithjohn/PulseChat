@@ -4,12 +4,16 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../../core/lifecycle/app_lifecycle_provider.dart';
 import '../../../../core/network/api_client.dart';
+import '../../../../core/presence/presence_provider.dart';
 import '../../../../core/storage/token_storage.dart';
+import '../../../../core/utils/message_length.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../data/message_repository.dart';
 import '../../data/ws_service.dart';
 import '../../domain/models/message_model.dart';
+import 'conversation_provider.dart';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // State
@@ -25,7 +29,6 @@ class MessageListState {
   final MessageSendStatus sendStatus;
   final String? sendError;
   final bool isTyping;
-  final bool peerOnline;
 
   const MessageListState({
     this.messages = const [],
@@ -35,7 +38,6 @@ class MessageListState {
     this.sendStatus = MessageSendStatus.idle,
     this.sendError,
     this.isTyping = false,
-    this.peerOnline = false,
   });
 
   MessageListState copyWith({
@@ -48,7 +50,6 @@ class MessageListState {
     String? sendError,
     bool clearSendError = false,
     bool? isTyping,
-    bool? peerOnline,
   }) {
     return MessageListState(
       messages: messages ?? this.messages,
@@ -58,7 +59,6 @@ class MessageListState {
       sendStatus: sendStatus ?? this.sendStatus,
       sendError: clearSendError ? null : (sendError ?? this.sendError),
       isTyping: isTyping ?? this.isTyping,
-      peerOnline: peerOnline ?? this.peerOnline,
     );
   }
 }
@@ -99,6 +99,7 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
   final Map<String, int> _latestSequence = {};
   final Set<String> _activeConversations = {};
   final Set<String> _loadedConversations = {};
+  final Set<String> _clearingConversations = {};
   Future<void>? _connectingWs;
   int _wsGeneration = 0;
   bool _wsConnected = false;
@@ -126,6 +127,21 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       });
       if (ref.read(authNotifierProvider).isAuthenticated) _connectWs();
     }
+    ref.listen(appLifecycleProvider, (previous, next) {
+      if (next == AppLifecyclePhase.paused ||
+          next == AppLifecyclePhase.hidden) {
+        // Closing the socket while the app is not in the foreground lets the
+        // server broadcast presence.offline right away instead of leaving the
+        // user looking "online" after they swiped the app away.
+        if (_ws != null) _disconnectWs(clearMessages: false);
+      } else if (next == AppLifecyclePhase.resumed &&
+          previous != AppLifecyclePhase.resumed &&
+          _ws == null &&
+          _wsOverride == null &&
+          ref.read(authNotifierProvider).isAuthenticated) {
+        unawaited(_connectWs());
+      }
+    });
     return const {};
   }
 
@@ -298,7 +314,11 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
     required String body,
     required String currentUserId,
   }) async {
-    if (body.trim().isEmpty || body.length > 144) return;
+    // The limit counts Unicode code points, exactly like the backend.
+    if (body.trim().isEmpty ||
+        countMessageCharacters(body) > kMaxMessageLength) {
+      return;
+    }
 
     final clientId = _uuid.v4();
     final now = DateTime.now().toUtc();
@@ -334,6 +354,19 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       );
       await _repo.removePendingOutgoingMessage(clientId);
       _upsertMessage(conversationId, sent, replaceClientId: clientId);
+      ref
+          .read(conversationListProvider.notifier)
+          .applyMessageToSummary(
+            conversationId: conversationId,
+            messageId: sent.id,
+            senderId: sent.senderId,
+            currentUserId: currentUserId,
+            body: sent.body,
+            status: sent.status,
+            createdAt: sent.createdAt,
+            isDeleted: sent.isDeleted,
+            isConversationActive: true,
+          );
       _updateConversationState(
         conversationId,
         (s) => s.copyWith(sendStatus: MessageSendStatus.idle),
@@ -435,6 +468,52 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
     );
   }
 
+  /// Clear this user's copy of a chat ("Clear chat").
+  ///
+  /// The server records a per-participant watermark (the peer's copy is
+  /// untouched), local cached rows and the queued outbox for the conversation
+  /// are removed, and the in-memory thread plus inbox preview are reset.
+  ///
+  /// Returns `null` on success or a user-facing error message. A second tap
+  /// while the request is in flight is ignored, so only one clear is sent.
+  Future<String?> clearChat(String conversationId) async {
+    if (_clearingConversations.contains(conversationId)) return null;
+    _clearingConversations.add(conversationId);
+    try {
+      await _repo.clearChat(conversationId: conversationId);
+      await _repo.deleteCachedMessages(conversationId);
+      await _repo.deletePendingOutgoingMessages(conversationId);
+
+      // Keep the highest sequence seen so an online catch-up after this clear
+      // only asks for messages created after it. The server watermark is the
+      // real authority and also hides anything the client had not loaded yet.
+      final latest = _latestSequence[conversationId];
+      if (latest != null) _oldestSequence[conversationId] = latest;
+      _loadedConversations.add(conversationId);
+
+      _updateConversationState(
+        conversationId,
+        (s) => s.copyWith(
+          messages: const [],
+          hasMore: false,
+          isLoading: false,
+          clearError: true,
+          isTyping: false,
+        ),
+      );
+      ref
+          .read(conversationListProvider.notifier)
+          .clearConversationPreview(conversationId);
+      return null;
+    } on DioException catch (e) {
+      return _dioError(e, 'Could not clear this chat.');
+    } catch (_) {
+      return 'Could not clear this chat.';
+    } finally {
+      _clearingConversations.remove(conversationId);
+    }
+  }
+
   // ── Typing signals ────────────────────────────────────────────────────────────
 
   void sendTypingStarted(String conversationId) {
@@ -472,6 +551,7 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       final service = WsService(
         baseUrl,
         token,
+        tokenProvider: _getValidWsToken,
         onConnected: _onWebSocketConnected,
         onDisconnected: (_) => _wsConnected = false,
         onAuthenticationFailed: _handleWebSocketAuthenticationFailure,
@@ -485,6 +565,11 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
     } catch (_) {
       // REST history remains available while the socket retries or is unavailable.
     }
+  }
+
+  Future<String?> _getValidWsToken() async {
+    if (!ref.mounted) return null;
+    return ref.read(authRepositoryProvider).getValidAccessToken();
   }
 
   void _attachWebSocket(WsService service) {
@@ -657,6 +742,7 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
       }
       _upsertMessage(msg.conversationId, msg);
       final currentUserId = ref.read(authNotifierProvider).user?.id;
+      final isActive = _activeConversations.contains(msg.conversationId);
       if (msg.senderId != currentUserId) {
         _repo
             .markDelivered(
@@ -664,9 +750,35 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
               messageId: msg.id,
             )
             .ignore();
-        if (_activeConversations.contains(msg.conversationId)) {
+        if (isActive) {
           _markRead(msg.conversationId);
         }
+      }
+      final alreadyListed = ref
+          .read(conversationListProvider)
+          .conversations
+          .any((c) => c.id == msg.conversationId);
+      if (alreadyListed) {
+        ref
+            .read(conversationListProvider.notifier)
+            .applyMessageToSummary(
+              conversationId: msg.conversationId,
+              messageId: msg.id,
+              senderId: msg.senderId,
+              currentUserId: currentUserId ?? '',
+              body: msg.body,
+              status: msg.status,
+              createdAt: msg.createdAt,
+              isDeleted: msg.isDeleted,
+              isConversationActive: isActive,
+            );
+      } else {
+        // The peer started this conversation while we were online. The local
+        // row does not exist yet, so update-by-id is a no-op and the thread
+        // would stay invisible until the next manual refresh. Fetch the list
+        // once and admit the conversation with a server-authoritative row
+        // (correct unread count and preview, including this message).
+        unawaited(_admitUnknownConversation(msg.conversationId));
       }
     } else if (type == 'message.delivered') {
       final convId = payload['conversation_id'] as String?;
@@ -709,28 +821,53 @@ class MessageNotifier extends Notifier<Map<String, MessageListState>> {
         _updateConversationState(convId, (s) => s.copyWith(isTyping: false));
       }
     } else if (type == 'presence.online') {
-      for (final convId in state.keys) {
-        _updateConversationState(convId, (s) => s.copyWith(peerOnline: true));
+      final userId = payload['user_id'] as String?;
+      if (userId != null) {
+        ref.read(presenceProvider.notifier).set(userId, PresenceStatus.online);
       }
     } else if (type == 'presence.offline') {
+      final userId = payload['user_id'] as String?;
+      if (userId != null) {
+        ref.read(presenceProvider.notifier).set(userId, PresenceStatus.offline);
+      }
       for (final convId in state.keys) {
-        _updateConversationState(
-          convId,
-          (s) => s.copyWith(peerOnline: false, isTyping: false),
-        );
+        _updateConversationState(convId, (s) => s.copyWith(isTyping: false));
       }
     } else if (type == 'presence.status') {
-      final isOnline = payload['is_online'] as bool? ?? false;
-      for (final convId in state.keys) {
-        _updateConversationState(
-          convId,
-          (s) => s.copyWith(peerOnline: isOnline),
-        );
+      final userId = payload['user_id'] as String?;
+      if (userId != null) {
+        final inCall = payload['in_call'] as bool? ?? false;
+        final isOnline = payload['is_online'] as bool? ?? false;
+        ref
+            .read(presenceProvider.notifier)
+            .set(
+              userId,
+              inCall
+                  ? PresenceStatus.inCall
+                  : (isOnline ? PresenceStatus.online : PresenceStatus.offline),
+            );
       }
     }
   }
 
   // ── Helpers ───────────────────────────────────────────────────────────────────
+
+  /// Fetches fresh summaries and inserts [conversationId] if the server knows
+  /// a conversation the client has not seen yet (peer-initiated thread).
+  Future<void> _admitUnknownConversation(String conversationId) async {
+    try {
+      final repo = ref.read(conversationRepositoryProvider);
+      final summaries = await repo.listConversations();
+      if (!ref.mounted) return;
+      for (final summary in summaries) {
+        if (summary.id != conversationId) continue;
+        ref.read(conversationListProvider.notifier).upsertSummary(summary);
+        return;
+      }
+    } catch (_) {
+      // The next manual pull-to-refresh or app restart shows the thread.
+    }
+  }
 
   void _upsertMessage(
     String conversationId,

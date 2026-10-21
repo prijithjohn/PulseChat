@@ -1,9 +1,10 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from sqlalchemy.orm import Session as DbSession
 
 from app.api.deps import get_current_active_user, get_db
+from app.core.rate_limit import enforce_auth_rate_limit
 from app.models.user import User
 from app.schemas.auth import MessageResponse, TokenResponse
 from app.schemas.user import (
@@ -44,10 +45,15 @@ def update_current_user_profile(
 def search_users(
     current_user: Annotated[User, Depends(get_current_active_user)],
     db: Annotated[DbSession, Depends(get_db)],
+    q: str | None = Query(
+        None, description="Unified search query (name or phone number)"
+    ),
     phone: str | None = Query(None, description="Search by phone number"),
     name: str | None = Query(None, description="Search by name"),
 ) -> list[UserSearchResult]:
-    """Discover users by phone number or name."""
+    """Discover users by a unified query, or by explicit phone/name filters."""
+    if q:
+        return UserService.search_users(db, current_user.id, q)
     if phone:
         return UserService.search_by_phone(db, current_user.id, phone)
     if name:
@@ -106,7 +112,9 @@ def deactivate_account(
 @router.post("/reactivate", response_model=TokenResponse)
 def reactivate_account(
     req: ReactivateRequest,
+    request: Request,
     db: Annotated[DbSession, Depends(get_db)],
 ) -> TokenResponse:
     """Reactivate a previously deactivated account using phone & password credentials."""
+    enforce_auth_rate_limit(request, "reactivate", identifier=req.phone)
     return UserService.reactivate_account(db, req.phone, req.password)

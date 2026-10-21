@@ -130,15 +130,17 @@ class TestCallHistoryAPI:
 
         try:
             with SessionLocal() as db:
-                db.add_all([
-                    current_user,
-                    other_user,
-                    third_user,
-                    current_session,
-                    Conversation(id=conversation_one_id),
-                    Conversation(id=conversation_two_id),
-                    Conversation(id=conversation_three_id),
-                ])
+                db.add_all(
+                    [
+                        current_user,
+                        other_user,
+                        third_user,
+                        current_session,
+                        Conversation(id=conversation_one_id),
+                        Conversation(id=conversation_two_id),
+                        Conversation(id=conversation_three_id),
+                    ]
+                )
                 db.commit()
                 db.add_all([own_call, own_call_two, other_party_call])
                 db.commit()
@@ -176,7 +178,9 @@ class TestCallHistoryAPI:
         finally:
             with SessionLocal() as db:
                 db.query(CallRecord).filter(
-                    CallRecord.id.in_([own_call_id, own_call_two_id, other_party_call_id])
+                    CallRecord.id.in_(
+                        [own_call_id, own_call_two_id, other_party_call_id]
+                    )
                 ).delete()
                 db.query(UserSession).filter(UserSession.id == session_id).delete()
                 db.query(User).filter(
@@ -184,7 +188,11 @@ class TestCallHistoryAPI:
                 ).delete()
                 db.query(Conversation).filter(
                     Conversation.id.in_(
-                        [conversation_one_id, conversation_two_id, conversation_three_id]
+                        [
+                            conversation_one_id,
+                            conversation_two_id,
+                            conversation_three_id,
+                        ]
                     )
                 ).delete()
                 db.commit()
@@ -853,9 +861,7 @@ class TestCallSignalingService:
                     "target_user_id": "peer-2",
                 },
             )
-            await CallSignalingService.handle_user_disconnect(
-                "caller-1", None, mock_db
-            )
+            await CallSignalingService.handle_user_disconnect("caller-1", None, mock_db)
 
         assert mock_send.await_args.args[0] == "peer-2"
         assert mock_send.await_args.args[1] == "call.ended"
@@ -1438,7 +1444,10 @@ def test_two_authenticated_websocket_clients_signal_call_and_persist_lifecycle()
                 )
                 terminal = callee_socket.receive_json()
                 assert terminal["type"] == "call.ended"
-                assert terminal["payload"]["state_version"] > resumed["payload"]["state_version"]
+                assert (
+                    terminal["payload"]["state_version"]
+                    > resumed["payload"]["state_version"]
+                )
 
                 resumed_socket.send_json(
                     {"type": "call.resume", "payload": resume_payload}
@@ -1462,7 +1471,10 @@ def test_two_authenticated_websocket_clients_signal_call_and_persist_lifecycle()
                 )
                 duplicate_end = resumed_socket.receive_json()
                 assert duplicate_end["type"] == "call.ended"
-                assert duplicate_end["payload"]["state_version"] == terminal["payload"]["state_version"]
+                assert (
+                    duplicate_end["payload"]["state_version"]
+                    == terminal["payload"]["state_version"]
+                )
 
                 resumed_socket.send_json(
                     {
@@ -1624,12 +1636,12 @@ def test_websocket_rejects_revoked_or_expired_database_session(
             db.commit()
 
         token = create_access_token(user_id, session_id)
-        with TestClient(app) as client:
-            with pytest.raises(WebSocketDisconnect) as disconnect:
-                with client.websocket_connect(
-                    f"/api/v1/ws?token={quote(token, safe='')}"
-                ):
-                    pytest.fail("The stale database session was accepted.")
+        with (
+            TestClient(app) as client,
+            pytest.raises(WebSocketDisconnect) as disconnect,
+            client.websocket_connect(f"/api/v1/ws?token={quote(token, safe='')}"),
+        ):
+            pytest.fail("The stale database session was accepted.")
         assert disconnect.value.code == 4003
     finally:
         with SessionLocal() as db:
@@ -1738,13 +1750,16 @@ async def test_active_call_grace_expiry_finalizes_once(monkeypatch):
     CallSignalingService._active_calls[call_id] = call
 
     try:
-        with patch(
-            "app.services.call_signaling_service.SessionLocal",
-            return_value=timeout_db,
-        ), patch(
-            "app.core.ws_manager.ws_manager.send_to_session",
-            new_callable=AsyncMock,
-        ) as mock_send:
+        with (
+            patch(
+                "app.services.call_signaling_service.SessionLocal",
+                return_value=timeout_db,
+            ),
+            patch(
+                "app.core.ws_manager.ws_manager.send_to_session",
+                new_callable=AsyncMock,
+            ) as mock_send,
+        ):
             await CallSignalingService._suspend_for_reconnect(
                 call, call.caller_id, call.caller_session_id, session_db
             )
@@ -1801,13 +1816,16 @@ async def test_answered_call_keeps_setup_timeout_until_media_connected(monkeypat
     CallSignalingService._active_calls[call_id] = call
 
     try:
-        with patch(
-            "app.services.call_signaling_service.SessionLocal",
-            return_value=timeout_db,
-        ), patch(
-            "app.core.ws_manager.ws_manager.send_to_session",
-            new_callable=AsyncMock,
-        ) as mock_send:
+        with (
+            patch(
+                "app.services.call_signaling_service.SessionLocal",
+                return_value=timeout_db,
+            ),
+            patch(
+                "app.core.ws_manager.ws_manager.send_to_session",
+                new_callable=AsyncMock,
+            ) as mock_send,
+        ):
             CallSignalingService._arm_setup_timeout(call)
             await asyncio.sleep(0.03)
 

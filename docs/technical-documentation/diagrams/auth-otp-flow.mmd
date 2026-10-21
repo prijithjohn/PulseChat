@@ -1,0 +1,23 @@
+flowchart TD
+  A["Register screen<br/>name, email, phone"] --> B["Password creation screen"]
+  B --> C["POST /auth/register<br/>name, email, phone, password"]
+  C --> D{"Verified email or phone<br/>already exists?"}
+  D -- "yes" --> E["409 Conflict"]
+  D -- "no" --> F["Create or reuse unverified user row<br/>store Argon2id password hash"]
+  F --> G["Invalidate previous registration OTPs"]
+  G --> H["Generate 6-digit OTP<br/>store keyed hash only"]
+  H --> I["Send OTP email<br/>SMTP or dev mock"]
+  I --> J{"Delivery succeeded?"}
+  J -- "no" --> K["503 Service Unavailable"]
+  J -- "yes" --> L["201 pending_verification<br/>expires_in, resend_cooldown"]
+  L --> M["OTP verification screen"]
+  M --> N["POST /auth/verify-otp<br/>email, otp, purpose=registration"]
+  N --> O{"Active record, not expired,<br/>attempts below 5?"}
+  O -- "no" --> P["400 / 429<br/>attempt counter updated"]
+  O -- "yes" --> Q{"Hash matches?"}
+  Q -- "no" --> P
+  Q -- "yes" --> R["Mark OTP used and verified<br/>set user.is_verified = true"]
+  R --> S["POST /auth/login<br/>phone, password"]
+  S --> T["Issue 15-minute access JWT<br/>and 30-day refresh session"]
+  T --> U["Store tokens in platform secure storage"]
+  U --> V["Authenticated app routes"]

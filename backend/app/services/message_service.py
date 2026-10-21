@@ -233,9 +233,14 @@ class MessageService:
         after_sequence: int | None = None,
     ) -> MessageListResponse:
         """Fetch chronologically sequenced messages with object-level authorization."""
-        MessageService._get_participant(db, conversation_id, user_id)
+        participant = MessageService._get_participant(db, conversation_id, user_id)
 
-        query = db.query(Message).filter(Message.conversation_id == conversation_id)
+        query = db.query(Message).filter(
+            Message.conversation_id == conversation_id,
+            # "Clear chat" is per participant: rows at or below the watermark
+            # are hidden from this user, but remain readable by the peer.
+            Message.sequence > participant.cleared_sequence,
+        )
 
         if before_sequence is not None:
             query = query.filter(Message.sequence < before_sequence)
@@ -278,6 +283,86 @@ class MessageService:
             items=[MessageResponse.model_validate(m) for m in result_items],
             has_more=has_more,
             last_sequence=last_seq,
+        )
+
+    @staticmethod
+    def search_messages(
+        db: DbSession,
+        conversation_id: str,
+        user_id: str,
+        query: str,
+        limit: int = 50,
+    ) -> MessageListResponse:
+        """Search message bodies inside one conversation.
+
+        The search is scoped to the conversation the caller participates in and
+        honours the caller's clear-chat watermark. Matching is a case-insensitive
+        substring match on the message body.
+        """
+        participant = MessageService._get_participant(db, conversation_id, user_id)
+
+        term = query.strip()
+        if not term:
+            return MessageListResponse(items=[], has_more=False, last_sequence=None)
+
+        # Escape LIKE wildcards so a literal '%' or '_' in the query does not
+        # turn into a match-anything pattern.
+        escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        effective_limit = min(max(limit, 1), 100)
+
+        rows = (
+            db.query(Message)
+            .filter(
+                Message.conversation_id == conversation_id,
+                Message.sequence > participant.cleared_sequence,
+                Message.is_deleted == False,
+                Message.body.ilike(f"%{escaped}%", escape="\\"),
+            )
+            .order_by(Message.sequence.desc())
+            .limit(effective_limit + 1)
+            .all()
+        )
+
+        has_more = len(rows) > effective_limit
+        result_items = list(reversed(rows[:effective_limit]))
+        last_seq = result_items[-1].sequence if result_items else None
+
+        return MessageListResponse(
+            items=[MessageResponse.model_validate(m) for m in result_items],
+            has_more=has_more,
+            last_sequence=last_seq,
+        )
+
+    @staticmethod
+    def clear_conversation(
+        db: DbSession,
+        conversation_id: str,
+        user_id: str,
+    ) -> GenericMessageResponse:
+        """Hide the conversation history for one participant ("Clear chat").
+
+        The shared message rows are deliberately not deleted: the other
+        participant keeps their copy, and deleting messages globally would be
+        destructive. A per-participant watermark hides all messages that exist
+        at the time of the request; messages sent afterwards remain visible.
+        """
+        participant = MessageService._get_participant(db, conversation_id, user_id)
+
+        latest_sequence = (
+            db.query(func.coalesce(func.max(Message.sequence), 0))
+            .filter(Message.conversation_id == conversation_id)
+            .scalar()
+        )
+        participant.cleared_sequence = max(
+            participant.cleared_sequence or 0,
+            latest_sequence or 0,
+        )
+        participant.unread_count = 0
+        db.commit()
+
+        return GenericMessageResponse(
+            status="cleared",
+            message="Chat cleared successfully.",
         )
 
     @staticmethod

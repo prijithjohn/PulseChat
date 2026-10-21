@@ -205,6 +205,21 @@ class PushNotificationCoordinator {
     }
   }
 
+  /// Releases the device registration of this device (logout).
+  ///
+  /// Best effort: the backend also disables the registration of a session
+  /// when it is revoked, so a failed call never leaves a stale registration.
+  Future<void> unregisterCurrentDevice() async {
+    final token = _currentToken ?? _registeredToken;
+    if (token == null || token.isEmpty) return;
+    try {
+      await devices.unregister(token: token);
+      _registeredToken = null;
+    } catch (_) {
+      // Ignored on purpose — logout must never fail because of this.
+    }
+  }
+
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;

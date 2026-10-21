@@ -64,6 +64,24 @@ def list_messages(
     )
 
 
+@router.get("/search", response_model=MessageListResponse)
+def search_messages(
+    conversation_id: str,
+    current_user: Annotated[User, Depends(get_current_active_user)],
+    db: Annotated[DbSession, Depends(get_db)],
+    q: str = Query(..., min_length=1, max_length=144, description="Search text"),
+    limit: int = Query(50, ge=1, le=100, description="Max matches to return"),
+) -> MessageListResponse:
+    """Search the message history of this conversation only."""
+    return MessageService.search_messages(
+        db=db,
+        conversation_id=conversation_id,
+        user_id=current_user.id,
+        query=q,
+        limit=limit,
+    )
+
+
 @router.post("/read", response_model=MessageReadResponse)
 def mark_messages_read(
     conversation_id: str,

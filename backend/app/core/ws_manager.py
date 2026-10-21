@@ -16,6 +16,8 @@ class ConnectionManager:
         self.session_connections: dict[tuple[str, str], set[WebSocket]] = {}
         # Tracks active typing sessions: conversation_id -> set of user_ids
         self.typing_users: dict[str, set[str]] = {}
+        # Tracks users currently engaged in an active voice/video call.
+        self.in_call_users: set[str] = set()
 
     async def connect(
         self, user_id: str, session_id: str, websocket: WebSocket
@@ -37,9 +39,7 @@ class ConnectionManager:
             len(self.session_connections[session_key]),
         )
 
-    def disconnect(
-        self, user_id: str, session_id: str, websocket: WebSocket
-    ) -> None:
+    def disconnect(self, user_id: str, session_id: str, websocket: WebSocket) -> None:
         """Unregister a WebSocket connection upon disconnect."""
         if user_id in self.active_connections:
             self.active_connections[user_id].discard(websocket)
@@ -58,7 +58,13 @@ class ConnectionManager:
             if not self.typing_users[conv_id]:
                 del self.typing_users[conv_id]
 
-        logger.info("WebSocket disconnected: user_id=%s session_id=%s", user_id, session_id)
+        logger.info(
+            "WebSocket disconnected: user_id=%s session_id=%s", user_id, session_id
+        )
+
+        # A user with no remaining sockets is no longer considered in-call.
+        if not self.is_online(user_id):
+            self.in_call_users.discard(user_id)
 
     def is_online(self, user_id: str) -> bool:
         """Check whether a user has at least one active WebSocket session."""
@@ -66,6 +72,17 @@ class ConnectionManager:
             user_id in self.active_connections
             and len(self.active_connections[user_id]) > 0
         )
+
+    def set_in_call(self, user_id: str, in_call: bool) -> None:
+        """Mark whether a user is currently engaged in an active call."""
+        if in_call:
+            self.in_call_users.add(user_id)
+        else:
+            self.in_call_users.discard(user_id)
+
+    def is_in_call(self, user_id: str) -> bool:
+        """Check whether a user is currently in an active call."""
+        return user_id in self.in_call_users
 
     def is_session_online(self, user_id: str, session_id: str) -> bool:
         """Check whether an authenticated session still owns a socket."""
@@ -89,7 +106,9 @@ class ConnectionManager:
             try:
                 await socket.send_text(message_str)
             except Exception as e:  # noqa: BLE001
-                logger.warning("Failed to send to session socket for user %s: %s", user_id, e)
+                logger.warning(
+                    "Failed to send to session socket for user %s: %s", user_id, e
+                )
                 dead_sockets.add(socket)
 
         for socket in dead_sockets:
@@ -116,7 +135,10 @@ class ConnectionManager:
             session_id = next(
                 (
                     session_id
-                    for (owner_id, session_id), sockets in self.session_connections.items()
+                    for (
+                        owner_id,
+                        session_id,
+                    ), sockets in self.session_connections.items()
                     if owner_id == user_id and socket in sockets
                 ),
                 None,

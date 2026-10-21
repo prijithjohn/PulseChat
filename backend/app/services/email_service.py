@@ -15,7 +15,9 @@ class EmailProvider(ABC):
     """Abstract transactional email provider interface."""
 
     @abstractmethod
-    async def send_otp(self, to_email: str, otp: str, purpose: str = "registration") -> bool:
+    async def send_otp(
+        self, to_email: str, otp: str, purpose: str = "registration"
+    ) -> bool:
         """Send an OTP verification email."""
 
 
@@ -25,7 +27,9 @@ class DevMockEmailProvider(EmailProvider):
     # In-memory storage of sent OTPs: email -> list of { "otp": ..., "purpose": ... }
     _sent_otps: ClassVar[dict[str, list[dict[str, str]]]] = {}
 
-    async def send_otp(self, to_email: str, otp: str, purpose: str = "registration") -> bool:
+    async def send_otp(
+        self, to_email: str, otp: str, purpose: str = "registration"
+    ) -> bool:
         normalized_email = to_email.lower().strip()
         self._sent_otps.setdefault(normalized_email, []).append(
             {"otp": otp, "purpose": purpose}
@@ -91,7 +95,9 @@ class SMTPEmailProvider(EmailProvider):
         else:
             self.use_tls = bool(use_tls)
 
-        self._smtp_factory = smtp_factory if smtp_factory is not None else aiosmtplib.SMTP
+        self._smtp_factory = (
+            smtp_factory if smtp_factory is not None else aiosmtplib.SMTP
+        )
         self._timeout = timeout
 
     @property
@@ -146,7 +152,9 @@ class SMTPEmailProvider(EmailProvider):
         message.add_alternative(html_body, subtype="html")
         return message
 
-    async def send_otp(self, to_email: str, otp: str, purpose: str = "registration") -> bool:
+    async def send_otp(
+        self, to_email: str, otp: str, purpose: str = "registration"
+    ) -> bool:
         if not self.is_configured:
             logger.warning("SMTP configuration is missing; email delivery skipped")
             return False
@@ -174,7 +182,12 @@ class SMTPEmailProvider(EmailProvider):
             logger.info("SMTP OTP delivery completed")
             return True
         except Exception:
-            logger.error("SMTP OTP delivery failed")
+            # Full traceback for diagnosability (aiosmtplib server responses,
+            # no message content). host/port are configuration metadata,
+            # never credentials.
+            logger.exception(
+                "SMTP OTP delivery failed (host=%s, port=%s)", self.host, self.port
+            )
             if smtp is not None:
                 try:
                     quit = getattr(smtp, "quit", None)
@@ -182,8 +195,10 @@ class SMTPEmailProvider(EmailProvider):
                         maybe_result = quit()
                         if hasattr(maybe_result, "__await__"):
                             await maybe_result
-                except Exception:
-                    pass
+                except Exception:  # noqa: BLE001 - best-effort cleanup must not mask the original error
+                    logger.debug(
+                        "SMTP connection cleanup during error handling also failed"
+                    )
             return False
 
 
@@ -194,7 +209,22 @@ SMTPEmailService = SMTPEmailProvider
 
 
 class EmailService:
-    """Transactional email service orchestrator."""
+    """Transactional email service orchestrator.
+
+    Provider selection is explicit and environment-aware:
+
+    - A provider injected at construction time always wins (used by tests).
+    - ``EMAIL_PROVIDER=mock`` explicitly selects the in-memory mock. Simulated
+      delivery is only ever returned when this explicit flag is set — it must
+      never be mistaken for a real email.
+    - ``EMAIL_PROVIDER=smtp`` always uses SMTP; an unconfigured or failing
+      transport is reported as a delivery failure (``send_otp`` returns
+      ``False`` → API 503), never silently simulated.
+    - ``EMAIL_PROVIDER=auto`` selects the mock only inside development
+      (``DEV_MODE`` true, or ``ENVIRONMENT=development``).
+      Outside development, missing SMTP configuration FAILS the email
+      operation with a clear error — there is no silent mock fallback.
+    """
 
     def __init__(self, provider: EmailProvider | None = None):
         self.provider = provider
@@ -203,16 +233,34 @@ class EmailService:
         if self.provider is not None:
             return self.provider
 
-        if getattr(settings, "DEV_MODE", False) or str(getattr(settings, "ENVIRONMENT", "")).lower() == "development":
+        mode = str(getattr(settings, "EMAIL_PROVIDER", "auto")).strip().lower()
+
+        if mode == "mock":
             return DevMockEmailProvider()
 
-        try:
-            provider = SMTPEmailProvider()
-            if provider.is_configured:
-                return provider
-        except Exception:
-            logger.error("SMTP provider resolution failed")
-        return DevMockEmailProvider()
+        if mode == "smtp":
+            # No fallback: unconfigured SMTP fails the delivery explicitly.
+            return SMTPEmailProvider()
+
+        # mode == "auto": mock strictly inside development tooling.
+        in_development = (
+            getattr(settings, "DEV_MODE", False)
+            or str(getattr(settings, "ENVIRONMENT", "")).strip().lower()
+            == "development"
+        )
+        if in_development:
+            return DevMockEmailProvider()
+
+        # Production / any undetermined environment: SMTP or explicit failure.
+        provider = SMTPEmailProvider()
+        if not provider.is_configured:
+            logger.error(
+                "EMAIL_PROVIDER=auto outside development without SMTP "
+                "configuration configured; OTP delivery will fail until SMTP "
+                "settings (SMTP_HOST/USERNAME/PASSWORD/FROM_EMAIL) are provided. "
+                "Simulated delivery is intentionally disabled."
+            )
+        return provider
 
     async def send_otp(
         self, to_email: str, otp: str, purpose: str = "registration"

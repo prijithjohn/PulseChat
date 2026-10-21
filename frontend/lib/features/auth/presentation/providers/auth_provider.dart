@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../../core/network/api_client.dart';
+import '../../../favourites/presentation/providers/favourites_provider.dart';
 import '../../data/auth_repository.dart';
 import '../../domain/models/auth_state.dart';
 import '../../domain/models/user_model.dart';
@@ -17,6 +18,15 @@ class AuthNotifier extends Notifier<AuthState> {
   late final AuthRepository _repository;
   int _operation = 0;
 
+  /// Hooks that run before the session is revoked (e.g. releasing the
+  /// device's push registration, which still requires a valid session).
+  final List<Future<void> Function()> _logoutHooks = [];
+
+  /// Registers a hook that runs before the logout request is sent.
+  void registerLogoutHook(Future<void> Function() hook) {
+    _logoutHooks.add(hook);
+  }
+
   @override
   AuthState build() {
     _repository = ref.watch(authRepositoryProvider);
@@ -24,6 +34,7 @@ class AuthNotifier extends Notifier<AuthState> {
       if (!ref.mounted) return;
       _operation++;
       state = AuthState.unauthenticated();
+      ref.invalidate(favouritesProvider);
     }
 
     ApiClient.onAuthFailed = onAuthenticationFailed;
@@ -48,6 +59,7 @@ class AuthNotifier extends Notifier<AuthState> {
         state = AuthState.authenticated(user);
       } else {
         state = AuthState.unauthenticated();
+        ref.invalidate(favouritesProvider);
       }
     } catch (error) {
       if (operation != _operation) return;
@@ -61,6 +73,7 @@ class AuthNotifier extends Notifier<AuthState> {
     try {
       final user = await _repository.login(phone: phone, password: password);
       if (operation != _operation) return false;
+      ref.invalidate(favouritesProvider);
       state = AuthState.authenticated(user);
       return true;
     } catch (e) {
@@ -152,8 +165,19 @@ class AuthNotifier extends Notifier<AuthState> {
     final operation = ++_operation;
     state = state.copyWith(isLoading: true);
     try {
+      // Release device registrations first: they need a valid session.
+      for (final hook in List.of(_logoutHooks)) {
+        try {
+          await hook();
+        } catch (_) {
+          // A failing hook must never block the logout.
+        }
+      }
       await _repository.logout();
-      if (operation == _operation) state = AuthState.unauthenticated();
+      if (operation == _operation) {
+        state = AuthState.unauthenticated();
+        ref.invalidate(favouritesProvider);
+      }
     } catch (error) {
       if (operation == _operation) {
         state = state.copyWith(
@@ -166,6 +190,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
   void setUser(UserModel user) {
     _operation++;
+    ref.invalidate(favouritesProvider);
     state = AuthState.authenticated(user);
   }
 

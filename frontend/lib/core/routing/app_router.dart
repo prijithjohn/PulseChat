@@ -13,10 +13,15 @@ import '../../features/auth/presentation/screens/register_screen.dart';
 import '../../features/auth/presentation/screens/reset_password_screen.dart';
 import '../../features/auth/presentation/screens/verified_screen.dart';
 import '../../features/auth/presentation/screens/welcome_screen.dart';
+import '../../features/call/presentation/screens/call_history_screen.dart';
 import '../../features/call/presentation/screens/call_screen.dart';
 import '../../features/call/presentation/screens/incoming_call_screen.dart';
 import '../../features/conversation/presentation/screens/chat_screen.dart';
+import '../../features/conversation/presentation/screens/contact_info_screen.dart';
 import '../../features/conversation/presentation/screens/conversation_list_screen.dart';
+import '../../features/conversation/presentation/screens/conversation_search_screen.dart';
+import '../../features/settings/presentation/screens/notification_settings_screen.dart';
+import '../../features/settings/presentation/screens/theme_selection_screen.dart';
 import '../../features/user/presentation/screens/blocked_users_screen.dart';
 import '../../features/user/presentation/screens/profile_screen.dart';
 import '../../features/user/presentation/screens/user_discovery_screen.dart';
@@ -111,10 +116,32 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (context, state) => const BlockedUsersScreen(),
       ),
       GoRoute(
+        path: '/settings/theme',
+        builder: (context, state) => const ThemeSelectionScreen(),
+      ),
+      GoRoute(
+        path: '/settings/notifications',
+        builder: (context, state) => const NotificationSettingsScreen(),
+      ),
+      GoRoute(
         path: '/conversations/:id',
         builder: (context, state) {
           final id = state.pathParameters['id'] ?? '';
           return ChatScreen(conversationId: id);
+        },
+      ),
+      GoRoute(
+        path: '/conversations/:id/info',
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return ContactInfoScreen(conversationId: id);
+        },
+      ),
+      GoRoute(
+        path: '/conversations/:id/search',
+        builder: (context, state) {
+          final id = state.pathParameters['id'] ?? '';
+          return ConversationSearchScreen(conversationId: id);
         },
       ),
       GoRoute(
@@ -123,6 +150,10 @@ final routerProvider = Provider<GoRouter>((ref) {
           final convId = state.pathParameters['conversationId'] ?? '';
           return CallScreen(conversationId: convId);
         },
+      ),
+      GoRoute(
+        path: '/call-history',
+        builder: (context, state) => const CallHistoryScreen(),
       ),
       GoRoute(
         path: '/incoming-call',

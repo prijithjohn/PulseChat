@@ -1,4 +1,4 @@
-﻿from sqlalchemy import text
+from sqlalchemy import text
 
 from app.db.session import engine
 
@@ -6,9 +6,7 @@ email = "pulsechat.test@example.com"
 
 try:
     with engine.connect() as connection:
-        identity = connection.execute(
-            text("SELECT DB_NAME(), @@SERVERNAME")
-        ).one()
+        identity = connection.execute(text("SELECT DB_NAME(), @@SERVERNAME")).one()
 
         exists = connection.execute(
             text(

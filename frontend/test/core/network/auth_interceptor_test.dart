@@ -5,7 +5,6 @@ import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pulsechat/core/network/auth_interceptor.dart';
 import 'package:pulsechat/core/storage/token_storage.dart';
-import 'package:pulsechat/features/auth/data/auth_repository.dart';
 
 void main() {
   test('restores a refresh-token-only session and persists the renewed access token', () async {
@@ -31,11 +30,10 @@ void main() {
       return _jsonResponse(401, {'detail': 'Expired access token'});
     });
     final dio = _createDio(storage, adapter);
-    final repository = AuthRepository(dio: dio, tokenStorage: storage);
 
-    final user = await repository.getMe();
+    final response = await dio.get<Map<String, dynamic>>('/protected');
 
-    expect(user?.id, 'user-1');
+    expect(response.data?['id'], 'user-1');
     expect(protectedRequests, 2);
     expect(storage.accessToken, 'fresh-access');
     expect(storage.refreshToken, 'session.secret');

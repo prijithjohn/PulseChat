@@ -1,0 +1,38 @@
+flowchart LR
+  subgraph Clients["Client tier"]
+    APP["Flutter app<br/>Android / iOS / Web"]
+    PEER["Peer Flutter app"]
+  end
+
+  subgraph Edge["Edge tier (intended)"]
+    PROXY["Nginx / TLS reverse proxy<br/>not present in repository"]
+  end
+
+  subgraph Backend["Application tier"]
+    API["FastAPI modular monolith"]
+    REST["REST API /api/v1"]
+    WS["Authenticated WebSocket /api/v1/ws"]
+    SVC["Domain services"]
+    MEM["Process-local state<br/>WS registry, presence, active calls, rate limiter"]
+    API --- REST
+    API --- WS
+    API --- SVC
+    SVC --- MEM
+  end
+
+  DB[("SQL Server<br/>authoritative data")]
+  FCM["Firebase Cloud Messaging"]
+  SMTP["SMTP provider"]
+  ICE["STUN / TURN (coturn)"]
+
+  APP -->|"HTTPS + Bearer JWT"| PROXY
+  PROXY --> REST
+  APP <-->|"WSS + JWT query token"| PROXY
+  PROXY <--> WS
+  REST --> SVC
+  SVC --> DB
+  SVC --> FCM
+  SVC --> SMTP
+  APP <-->|"WebRTC media (SRTP)"| ICE
+  APP <-.->|"Peer-to-peer media"| PEER
+  APP -.->|"FCM push"| FCM

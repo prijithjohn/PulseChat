@@ -5,11 +5,14 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 
 /// Lightweight WebSocket client for realtime signaling events.
 ///
-/// Connects to `ws://<host>/ws?token=<jwt>` and exposes a broadcast
-/// stream of parsed event maps. Reconnection is handled externally by
-/// the provider that owns this service.
+/// Connects to `ws://<host>/api/v1/ws?token=<jwt>` and exposes a broadcast
+/// stream of parsed event maps. An optional [tokenProvider] is resolved before
+/// every connect/reconnect so an expired access token is never reused.
+/// Reconnection is handled externally by the provider that owns this service.
 class WsService {
-  final String _wsUrl;
+  final String _baseUrl;
+  String _token;
+  final Future<String?> Function()? tokenProvider;
   void Function()? onConnected;
   void Function(Object? error)? onDisconnected;
   void Function()? onAuthenticationFailed;
@@ -39,8 +42,10 @@ class WsService {
     this.reconnectBaseDelay = const Duration(milliseconds: 500),
     this.reconnectMaxDelay = const Duration(seconds: 30),
     this.maxReconnectAttempts = 5,
+    this.tokenProvider,
     WebSocketChannel Function(Uri uri)? channelFactory,
-  }) : _wsUrl = _toWsUrl(baseUrl, token),
+  }) : _baseUrl = baseUrl,
+       _token = token,
        _channelFactory = channelFactory ?? WebSocketChannel.connect;
 
   static String _toWsUrl(String baseUrl, String token) {
@@ -55,11 +60,24 @@ class WsService {
 
   /// Connect (or re-connect) to the WebSocket endpoint.
   Future<void> connect() async {
-    if (_disposed || _authenticationRejected || _connecting || _connected) return;
+    if (_disposed || _authenticationRejected || _connecting || _connected) {
+      return;
+    }
     _connecting = true;
     WebSocketChannel? channel;
     try {
-      channel = _channelFactory(Uri.parse(_wsUrl));
+      final provider = tokenProvider;
+      if (provider != null) {
+        final token = await provider();
+        if (_disposed) return;
+        if (token == null || token.isEmpty) {
+          _authenticationRejected = true;
+          onAuthenticationFailed?.call();
+          return;
+        }
+        _token = token;
+      }
+      channel = _channelFactory(Uri.parse(_toWsUrl(_baseUrl, _token)));
       _channel = channel;
       _channelSubscription = channel.stream.listen(
         (raw) {

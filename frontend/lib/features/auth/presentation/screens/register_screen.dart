@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/theme/app_theme.dart';
+import '../../../../core/legal/legal_links.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -40,6 +40,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -51,7 +53,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
         title: Text(
           'STEP 1 OF 3',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: AppColors.secondary,
+            color: colorScheme.secondary,
             fontWeight: FontWeight.bold,
             letterSpacing: 1.2,
           ),
@@ -74,7 +76,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Text(
                   'Tell us a bit about yourself.',
                   style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: AppColors.onSurfaceVariant),
+                      ?.copyWith(color: colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 24),
                 Text(
@@ -132,7 +134,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     Text(
                       'International Format',
                       style: Theme.of(context).textTheme.labelSmall
-                          ?.copyWith(color: AppColors.secondary),
+                          ?.copyWith(color: colorScheme.secondary),
                     ),
                   ],
                 ),
@@ -156,15 +158,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 Container(
                   padding: const EdgeInsets.all(14),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceContainerLow,
+                    color: colorScheme.surfaceContainerLow,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.shield_outlined,
-                        color: AppColors.primary,
+                        color: colorScheme.primary,
                         size: 20,
                       ),
                       const SizedBox(width: 10),
@@ -173,7 +175,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           "Your phone number and email can't be changed after account creation.",
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
-                                color: AppColors.onSurfaceVariant,
+                                color: colorScheme.onSurfaceVariant,
                                 height: 1.4,
                               ),
                         ),
@@ -199,6 +201,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                     ],
                   ),
                 ),
+                const SizedBox(height: 16),
+                const Center(child: LegalLinks()),
               ],
             ),
           ),

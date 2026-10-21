@@ -25,7 +25,7 @@ class CallScreen extends ConsumerWidget {
 
     ref.listen<CallState>(callProvider, (prev, next) {
       if (next.status == CallStatus.ended || next.status == CallStatus.idle) {
-        Future.delayed(const Duration(milliseconds: 600), () {
+        Future.delayed(Duration(milliseconds: 600), () {
           if (context.mounted) {
             notifier.resetCallState();
             if (context.canPop()) {
@@ -62,11 +62,28 @@ class CallScreen extends ConsumerWidget {
       subtitleText = '';
     }
 
+    // Ends an ongoing call, or dismisses a finished/failed one.
+    void exitCall() {
+      final finished =
+          callState.status == CallStatus.ended ||
+          callState.status == CallStatus.error;
+      if (finished) {
+        notifier.resetCallState();
+        if (context.canPop()) {
+          context.pop();
+        } else {
+          context.go('/conversations/$conversationId');
+        }
+      } else {
+        notifier.endCall();
+      }
+    }
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0F172A),
+      backgroundColor: Color(0xFF0F172A),
       body: Stack(
         children: [
-          // ── Remote Video View (or Avatar background) ─────────────────────
+          // â”€â”€ Remote Video View (or Avatar background) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           if (isVideo && isActive)
             Positioned.fill(
               child: RTCVideoView(
@@ -77,7 +94,7 @@ class CallScreen extends ConsumerWidget {
           else
             Positioned.fill(
               child: Container(
-                color: const Color(0xFF0F172A),
+                color: Color(0xFF0F172A),
                 child: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -89,14 +106,8 @@ class CallScreen extends ConsumerWidget {
                           shape: BoxShape.circle,
                           gradient: LinearGradient(
                             colors: isVideo
-                                ? [
-                                    const Color(0xFF8B5CF6),
-                                    const Color(0xFF6366F1),
-                                  ]
-                                : [
-                                    const Color(0xFF3B82F6),
-                                    const Color(0xFF06B6D4),
-                                  ],
+                                ? [Color(0xFF8B5CF6), Color(0xFF6366F1)]
+                                : [Color(0xFF3B82F6), Color(0xFF06B6D4)],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                           ),
@@ -104,8 +115,8 @@ class CallScreen extends ConsumerWidget {
                             BoxShadow(
                               color:
                                   (isVideo
-                                          ? const Color(0xFF8B5CF6)
-                                          : const Color(0xFF3B82F6))
+                                          ? Color(0xFF8B5CF6)
+                                          : Color(0xFF3B82F6))
                                       .withValues(alpha: 0.3),
                               blurRadius: 30,
                               spreadRadius: 6,
@@ -118,7 +129,7 @@ class CallScreen extends ConsumerWidget {
                                     callState.peerName!.isNotEmpty)
                                 ? callState.peerName![0].toUpperCase()
                                 : '?',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 48,
                               fontWeight: FontWeight.bold,
                               color: Colors.white,
@@ -126,16 +137,16 @@ class CallScreen extends ConsumerWidget {
                           ),
                         ),
                       ),
-                      const SizedBox(height: 24),
+                      SizedBox(height: 24),
                       Text(
                         callState.peerName ?? 'PulseChat Call',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 24,
                           fontWeight: FontWeight.w700,
                           color: Colors.white,
                         ),
                       ),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       Text(
                         subtitleText,
                         style: TextStyle(
@@ -145,18 +156,18 @@ class CallScreen extends ConsumerWidget {
                         ),
                       ),
                       if (isActive && callState.showDurationWarning) ...[
-                        const SizedBox(height: 16),
+                        SizedBox(height: 16),
                         Container(
-                          constraints: const BoxConstraints(maxWidth: 360),
-                          padding: const EdgeInsets.symmetric(
+                          constraints: BoxConstraints(maxWidth: 360),
+                          padding: EdgeInsets.symmetric(
                             horizontal: 16,
                             vertical: 12,
                           ),
                           decoration: BoxDecoration(
-                            color: const Color(0xFF854D0E),
+                            color: Color(0xFF854D0E),
                             borderRadius: BorderRadius.circular(8),
                           ),
-                          child: const Text(
+                          child: Text(
                             'This call has reached 45 minutes. It will stay connected until someone ends it.',
                             textAlign: TextAlign.center,
                             style: TextStyle(
@@ -173,7 +184,7 @@ class CallScreen extends ConsumerWidget {
               ),
             ),
 
-          // ── Local Video Floating Overlay (PiP) ───────────────────────────
+          // â”€â”€ Local Video Floating Overlay (PiP) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           if (isVideo && !callState.isCameraOff)
             Positioned(
               right: 16,
@@ -197,17 +208,14 @@ class CallScreen extends ConsumerWidget {
               ),
             ),
 
-          // ── Top Bar with Peer Info & Back Button ─────────────────────────
+          // â”€â”€ Top Bar with Peer Info & Back Button â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           Positioned(
             top: 0,
             left: 0,
             right: 0,
             child: SafeArea(
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 12,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [Colors.black87, Colors.transparent],
@@ -218,27 +226,21 @@ class CallScreen extends ConsumerWidget {
                 child: Row(
                   children: [
                     IconButton(
-                      icon: const Icon(
+                      icon: Icon(
                         Icons.keyboard_arrow_down_rounded,
                         color: Colors.white,
                         size: 30,
                       ),
-                      onPressed: () {
-                        if (context.canPop()) {
-                          context.pop();
-                        } else {
-                          context.go('/conversations/$conversationId');
-                        }
-                      },
+                      onPressed: exitCall,
                     ),
-                    const SizedBox(width: 8),
+                    SizedBox(width: 8),
                     if (isVideo && isActive)
                       Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
                             callState.peerName ?? 'Call',
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white,
                               fontSize: 16,
                               fontWeight: FontWeight.bold,
@@ -246,7 +248,7 @@ class CallScreen extends ConsumerWidget {
                           ),
                           Text(
                             subtitleText,
-                            style: const TextStyle(
+                            style: TextStyle(
                               color: Colors.white70,
                               fontSize: 13,
                             ),
@@ -259,17 +261,14 @@ class CallScreen extends ConsumerWidget {
             ),
           ),
 
-          // ── Bottom Action Controls ───────────────────────────────────────
+          // â”€â”€ Bottom Action Controls â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: SafeArea(
               child: Container(
-                padding: const EdgeInsets.symmetric(
-                  vertical: 24,
-                  horizontal: 20,
-                ),
+                padding: EdgeInsets.symmetric(vertical: 24, horizontal: 20),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     colors: [
@@ -284,16 +283,17 @@ class CallScreen extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                   children: [
                     // Mute / Unmute
-                    _CallActionButton(
-                      icon: callState.isMuted
-                          ? Icons.mic_off_rounded
-                          : Icons.mic_rounded,
-                      isActive: callState.isMuted,
-                      onTap: notifier.toggleMute,
-                    ),
+                    if (!isEnded && !isError)
+                      _CallActionButton(
+                        icon: callState.isMuted
+                            ? Icons.mic_off_rounded
+                            : Icons.mic_rounded,
+                        isActive: callState.isMuted,
+                        onTap: notifier.toggleMute,
+                      ),
 
                     // Camera On / Off (video call only)
-                    if (isVideo)
+                    if (isVideo && !isEnded && !isError)
                       _CallActionButton(
                         icon: callState.isCameraOff
                             ? Icons.videocam_off_rounded
@@ -303,7 +303,7 @@ class CallScreen extends ConsumerWidget {
                       ),
 
                     // Switch Camera (video call only)
-                    if (isVideo)
+                    if (isVideo && !isEnded && !isError)
                       _CallActionButton(
                         icon: Icons.cameraswitch_rounded,
                         isActive: false,
@@ -312,15 +312,13 @@ class CallScreen extends ConsumerWidget {
 
                     // End Call
                     Material(
-                      color: const Color(0xFFEF4444),
-                      shape: const CircleBorder(),
+                      color: Color(0xFFEF4444),
+                      shape: CircleBorder(),
                       elevation: 4,
                       child: InkWell(
-                        customBorder: const CircleBorder(),
-                        onTap: () {
-                          notifier.endCall();
-                        },
-                        child: const Padding(
+                        customBorder: CircleBorder(),
+                        onTap: exitCall,
+                        child: Padding(
                           padding: EdgeInsets.all(18),
                           child: Icon(
                             Icons.call_end_rounded,
@@ -356,16 +354,16 @@ class _CallActionButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Material(
       color: isActive ? Colors.white : Colors.white24,
-      shape: const CircleBorder(),
+      shape: CircleBorder(),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        customBorder: CircleBorder(),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(16),
+          padding: EdgeInsets.all(16),
           child: Icon(
             icon,
             size: 24,
-            color: isActive ? const Color(0xFF0F172A) : Colors.white,
+            color: isActive ? Color(0xFF0F172A) : Colors.white,
           ),
         ),
       ),

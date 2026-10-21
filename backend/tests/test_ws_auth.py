@@ -56,9 +56,12 @@ def _delete_identity(user_id: str, session_id: str) -> None:
 
 
 def _assert_rejected(url: str) -> None:
-    with TestClient(app) as client, pytest.raises(WebSocketDisconnect):
-        with client.websocket_connect(url):
-            pytest.fail("Expected handshake rejection before acceptance")
+    with (
+        TestClient(app) as client,
+        pytest.raises(WebSocketDisconnect),
+        client.websocket_connect(url),
+    ):
+        pytest.fail("Expected handshake rejection before acceptance")
 
 
 def test_websocket_rejects_missing_token_with_safe_diagnostic(caplog):
@@ -136,9 +139,12 @@ def test_websocket_accepts_valid_user_session_and_answers_ping():
     user_id, session_id = _create_identity()
     token = create_access_token(user_id, session_id)
     try:
-        with TestClient(app) as client, client.websocket_connect(
-            f"/api/v1/ws?token={quote(token, safe='')}"
-        ) as websocket:
+        with (
+            TestClient(app) as client,
+            client.websocket_connect(
+                f"/api/v1/ws?token={quote(token, safe='')}"
+            ) as websocket,
+        ):
             websocket.send_json({"type": "ping", "payload": {}})
             assert websocket.receive_json() == {"type": "pong", "payload": {}}
     finally:

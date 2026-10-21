@@ -59,6 +59,41 @@ class MessageRepository {
     );
   }
 
+  /// Search this conversation's message bodies (case-insensitive substring).
+  ///
+  /// The backend scopes the query to this conversation and to the current
+  /// user's clear-chat watermark.
+  Future<({List<MessageModel> items, bool hasMore})> searchMessages({
+    required String conversationId,
+    required String query,
+    int limit = 50,
+  }) async {
+    final response = await _dio.get<Map<String, dynamic>>(
+      '/api/v1/conversations/$conversationId/messages/search',
+      queryParameters: {'q': query, 'limit': limit},
+    );
+    final data = response.data!;
+    final items = (data['items'] as List<dynamic>)
+        .map((e) => MessageModel.fromJson(e as Map<String, dynamic>))
+        .toList();
+    return (items: items, hasMore: data['has_more'] as bool? ?? false);
+  }
+
+  /// Clear this user's copy of the chat on the server.
+  Future<void> clearChat({required String conversationId}) async {
+    await _dio.post<dynamic>('/api/v1/conversations/$conversationId/clear');
+  }
+
+  /// Remove this conversation's cached messages from the local database.
+  Future<void> deleteCachedMessages(String conversationId) async {
+    await _offlineDb.deleteCachedMessages(conversationId);
+  }
+
+  /// Remove unsent queued messages for a conversation that was cleared.
+  Future<void> deletePendingOutgoingMessages(String conversationId) async {
+    await _offlineDb.deletePendingOutgoingMessages(conversationId);
+  }
+
   /// Mark all messages in conversation as read up to [sequence].
   Future<void> markRead({required String conversationId, int? sequence}) async {
     await _dio.post<dynamic>(

@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 
 class ResetPasswordScreen extends ConsumerStatefulWidget {
@@ -37,12 +36,16 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
     final token = widget.resetToken;
     final newPass = _newPasswordController.text;
+    final colorScheme = Theme.of(context).colorScheme;
     if (token.isEmpty) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Missing or expired reset code. Please start again.'),
-            backgroundColor: AppColors.error,
+          SnackBar(
+            content: Text(
+              'Missing or expired reset code. Please start again.',
+              style: TextStyle(color: colorScheme.onError),
+            ),
+            backgroundColor: colorScheme.error,
           ),
         );
       }
@@ -58,9 +61,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       setState(() => _isLoading = false);
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Password reset successfully! Please log in.'),
-          backgroundColor: AppColors.primary,
+        SnackBar(
+          content: Text(
+            'Password reset successfully! Please log in.',
+            style: TextStyle(color: colorScheme.onPrimary),
+          ),
+          backgroundColor: colorScheme.primary,
         ),
       );
       context.go('/login');
@@ -68,11 +74,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
       if (!mounted) return;
       setState(() => _isLoading = false);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text(
             'Could not reset your password. The code may have expired.',
+            style: TextStyle(color: colorScheme.onError),
           ),
-          backgroundColor: AppColors.error,
+          backgroundColor: colorScheme.error,
         ),
       );
     }
@@ -80,6 +87,8 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -105,7 +114,7 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                 Text(
                   'Choose a new password for your account.',
                   style: Theme.of(context).textTheme.bodyMedium
-                      ?.copyWith(color: AppColors.onSurfaceVariant),
+                      ?.copyWith(color: colorScheme.onSurfaceVariant),
                 ),
                 const SizedBox(height: 28),
                 Text(
@@ -141,12 +150,12 @@ class _ResetPasswordScreenState extends ConsumerState<ResetPasswordScreen> {
                   key: const Key('reset_password_submit_btn'),
                   onPressed: _isLoading ? null : _handleReset,
                   child: _isLoading
-                      ? const SizedBox(
+                      ? SizedBox(
                           height: 20,
                           width: 20,
                           child: CircularProgressIndicator(
                             strokeWidth: 2,
-                            color: Colors.white,
+                            color: colorScheme.onSecondary,
                           ),
                         )
                       : const Text('Update Password & Sign In'),

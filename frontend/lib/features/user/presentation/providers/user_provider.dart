@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../auth/presentation/providers/auth_provider.dart';
@@ -88,17 +89,13 @@ final profileNotifierProvider = NotifierProvider<ProfileNotifier, ProfileState>(
 // Discovery State & Notifier
 // ---------------------------------------------------------------------------
 
-enum SearchMode { phone, name }
-
 class DiscoveryState {
-  final SearchMode mode;
   final String query;
   final List<UserSearchResult> results;
   final bool isLoading;
   final String? error;
 
   const DiscoveryState({
-    this.mode = SearchMode.phone,
     this.query = '',
     this.results = const [],
     this.isLoading = false,
@@ -106,14 +103,12 @@ class DiscoveryState {
   });
 
   DiscoveryState copyWith({
-    SearchMode? mode,
     String? query,
     List<UserSearchResult>? results,
     bool? isLoading,
     String? error,
   }) {
     return DiscoveryState(
-      mode: mode ?? this.mode,
       query: query ?? this.query,
       results: results ?? this.results,
       isLoading: isLoading ?? this.isLoading,
@@ -131,22 +126,10 @@ class DiscoveryNotifier extends Notifier<DiscoveryState> {
     return const DiscoveryState();
   }
 
-  void setMode(SearchMode mode) {
-    state = state.copyWith(mode: mode, results: [], error: null);
-    if (state.query.isNotEmpty) {
-      search(state.query);
-    }
-  }
-
   Future<void> search(String query) async {
     state = state.copyWith(query: query, isLoading: true, error: null);
     try {
-      List<UserSearchResult> results;
-      if (state.mode == SearchMode.phone) {
-        results = await _userRepository.searchUsers(phone: query);
-      } else {
-        results = await _userRepository.searchUsers(name: query);
-      }
+      final results = await _userRepository.searchUsers(query: query);
       state = state.copyWith(results: results, isLoading: false);
     } catch (e) {
       state = state.copyWith(isLoading: false, error: e.toString());
@@ -244,4 +227,60 @@ class BlockedUsersNotifier extends Notifier<BlockedUsersState> {
 final blockedUsersNotifierProvider =
     NotifierProvider<BlockedUsersNotifier, BlockedUsersState>(
       BlockedUsersNotifier.new,
+    );
+
+// ---------------------------------------------------------------------------
+// Block / Unblock actions (contact profile)
+// ---------------------------------------------------------------------------
+
+/// Tracks which contact ids currently have a block/unblock request in flight.
+///
+/// The backend remains the source of truth: the local conversation snapshot is
+/// only updated after the request succeeds.
+class BlockActionsNotifier extends Notifier<Set<String>> {
+  late final UserRepository _userRepository;
+
+  @override
+  Set<String> build() {
+    _userRepository = ref.watch(userRepositoryProvider);
+    return const {};
+  }
+
+  bool isBusy(String userId) => state.contains(userId);
+
+  /// Persists a block/unblock remotely.
+  ///
+  /// Returns `null` on success or a user-facing error message. Repeated taps
+  /// for the same contact while a request is in flight are ignored.
+  Future<String?> setBlocked(String userId, {required bool blocked}) async {
+    if (state.contains(userId)) return null;
+    state = {...state, userId};
+    try {
+      if (blocked) {
+        await _userRepository.blockUser(userId);
+      } else {
+        await _userRepository.unblockUser(userId);
+      }
+      return null;
+    } on DioException catch (e) {
+      final data = e.response?.data;
+      if (data is Map && data['detail'] != null) {
+        return data['detail'].toString();
+      }
+      return blocked
+          ? 'Could not block this contact.'
+          : 'Could not unblock this contact.';
+    } catch (_) {
+      return blocked
+          ? 'Could not block this contact.'
+          : 'Could not unblock this contact.';
+    } finally {
+      state = {...state}..remove(userId);
+    }
+  }
+}
+
+final blockActionsProvider =
+    NotifierProvider<BlockActionsNotifier, Set<String>>(
+      BlockActionsNotifier.new,
     );

@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 from fastapi import HTTPException, status
+from sqlalchemy import or_
 from sqlalchemy.orm import Session as DbSession
 
 from app.core.security import (
@@ -11,7 +12,6 @@ from app.core.security import (
     verify_password,
 )
 from app.models.block import UserBlock
-from app.models.push_notification import PushDeviceToken
 from app.models.session import Session
 from app.models.user import User
 from app.schemas.auth import MessageResponse, TokenResponse
@@ -23,6 +23,7 @@ from app.schemas.user import (
     UserProfileUpdate,
     UserSearchResult,
 )
+from app.services.push_notification_service import PushNotificationService
 
 
 class UserService:
@@ -116,6 +117,49 @@ class UserService:
                 )
             )
         return results
+
+    @staticmethod
+    def search_users(
+        db: DbSession, current_user_id: str, query: str
+    ) -> list[UserSearchResult]:
+        """Unified discovery: match the query against name OR phone number."""
+        term = query.strip()
+        if not term:
+            return []
+
+        users = (
+            db.query(User)
+            .filter(
+                User.id != current_user_id,
+                User.is_verified == True,
+                or_(
+                    User.name.like(f"%{term}%"),
+                    User.phone.like(f"%{term}%"),
+                ),
+            )
+            .order_by(User.created_at.desc())
+            .limit(20)
+            .all()
+        )
+
+        blocked_ids = {
+            row[0]
+            for row in db.query(UserBlock.blocked_id)
+            .filter(UserBlock.blocker_id == current_user_id)
+            .all()
+        }
+
+        return [
+            UserSearchResult(
+                id=u.id,
+                name=UserService.get_display_name(u),
+                phone=u.phone,
+                bio=u.bio if u.is_active else None,
+                is_active=u.is_active,
+                is_blocked=u.id in blocked_ids,
+            )
+            for u in users
+        ]
 
     @staticmethod
     def search_by_name(
@@ -307,14 +351,11 @@ class UserService:
         user.is_active = False
         user.updated_at = now
 
-        # Revoke all active sessions
+        # Revoke all active sessions and release their push registrations
         db.query(Session).filter(Session.user_id == user.id).update(
             {"is_revoked": True}
         )
-        db.query(PushDeviceToken).filter(PushDeviceToken.user_id == user.id).update(
-            {"is_active": False, "updated_at": now},
-            synchronize_session=False,
-        )
+        PushNotificationService.disable_user_push(db, user.id)
         db.commit()
 
         return DeactivateResponse(

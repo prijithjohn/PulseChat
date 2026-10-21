@@ -1,10 +1,11 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../../../../core/presence/presence_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../auth/presentation/providers/auth_provider.dart';
+import '../../../favourites/presentation/widgets/favourites_pane.dart';
 import '../../domain/models/conversation_summary.dart';
 import '../providers/conversation_provider.dart';
 
@@ -34,217 +35,6 @@ class _ConversationListScreenState
     super.dispose();
   }
 
-  // ignore: unused_element
-  void _showNewChatBottomSheet(BuildContext context) {
-    final phoneController = TextEditingController();
-    bool isSubmitting = false;
-    String? errorText;
-
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (modalCtx) {
-        return StatefulBuilder(
-          builder: (context, setModalState) {
-            return Container(
-              padding: EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: MediaQuery.of(context).viewInsets.bottom + 24,
-              ),
-              decoration: const BoxDecoration(
-                color: AppTheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-              ),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Center(
-                    child: Container(
-                      width: 48,
-                      height: 4,
-                      decoration: BoxDecoration(
-                        color: AppTheme.outlineVariant,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'New 1-to-1 Chat',
-                            style: TextStyle(
-                              fontSize: 18,
-                              fontWeight: FontWeight.bold,
-                              color: AppTheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            'Enter a registered mobile number',
-                            style: TextStyle(
-                              fontSize: 12,
-                              color: AppTheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.close),
-                        onPressed: () => Navigator.pop(modalCtx),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 16),
-                  if (errorText != null)
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: AppTheme.errorContainer,
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.error_outline,
-                            size: 16,
-                            color: AppTheme.error,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              errorText!,
-                              style: const TextStyle(
-                                color: AppTheme.error,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  TextField(
-                    controller: phoneController,
-                    keyboardType: TextInputType.phone,
-                    decoration: const InputDecoration(
-                      labelText: 'Phone Number',
-                      hintText: '+15550192834',
-                      prefixIcon: Icon(Icons.phone_outlined),
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppTheme.surfaceContainerLow,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.security,
-                          size: 18,
-                          color: AppTheme.secondary,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            '1-to-1 authenticated thread with verified participant.',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: AppTheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  ElevatedButton(
-                    onPressed: isSubmitting
-                        ? null
-                        : () async {
-                            final rawPhone = phoneController.text.trim();
-                            if (rawPhone.isEmpty) {
-                              setModalState(() {
-                                errorText = 'Please enter a phone number.';
-                              });
-                              return;
-                            }
-                            setModalState(() {
-                              isSubmitting = true;
-                              errorText = null;
-                            });
-
-                            final conv = await ref
-                                .read(conversationListProvider.notifier)
-                                .createOrOpenConversation(
-                                  targetPhone: rawPhone,
-                                );
-
-                            if (!context.mounted) return;
-
-                            if (conv != null) {
-                              Navigator.pop(modalCtx);
-                              context.push('/conversations/${conv.id}');
-                            } else {
-                              final err = ref
-                                  .read(conversationListProvider)
-                                  .errorMessage;
-                              setModalState(() {
-                                isSubmitting = false;
-                                errorText =
-                                    err ?? 'Could not start conversation.';
-                              });
-                            }
-                          },
-                    child: isSubmitting
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text('Start Conversation'),
-                              SizedBox(width: 8),
-                              Icon(Icons.arrow_forward, size: 18),
-                            ],
-                          ),
-                  ),
-                  const SizedBox(height: 8),
-                  Center(
-                    child: TextButton.icon(
-                      onPressed: () {
-                        Navigator.pop(modalCtx);
-                        context.push('/discovery');
-                      },
-                      icon: const Icon(Icons.person_search, size: 16),
-                      label: const Text('Browse Contact Directory'),
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
-    );
-  }
-
   void _confirmDeleteConversation(
     BuildContext context,
     ConversationSummary conv,
@@ -254,20 +44,20 @@ class _ConversationListScreenState
       builder: (dialogCtx) {
         return AlertDialog(
           backgroundColor: AppTheme.surfaceContainerLowest,
-          title: const Text('Delete Conversation'),
+          title: Text('Delete Conversation'),
           content: Text(
             'Are you sure you want to remove this 1-to-1 conversation with ${conv.participant.name} from your list?',
           ),
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(dialogCtx),
-              child: const Text('Cancel'),
+              child: Text('Cancel'),
             ),
             ElevatedButton(
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.error,
                 foregroundColor: Colors.white,
-                minimumSize: const Size(80, 36),
+                minimumSize: Size(80, 36),
               ),
               onPressed: () async {
                 Navigator.pop(dialogCtx);
@@ -276,11 +66,11 @@ class _ConversationListScreenState
                     .deleteConversation(conv.id);
                 if (context.mounted && success) {
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Conversation removed.')),
+                    SnackBar(content: Text('Conversation removed.')),
                   );
                 }
               },
-              child: const Text('Delete'),
+              child: Text('Delete'),
             ),
           ],
         );
@@ -288,161 +78,108 @@ class _ConversationListScreenState
     );
   }
 
+  /// Renders [dt] in the device's local timezone.
+  ///
+  /// Timestamps arrive from the backend as UTC instants; formatting them
+  /// directly would display UTC wall-clock time instead of the user's local
+  /// (e.g. IST) time.
   String _formatTimestamp(DateTime dt) {
+    final local = dt.toLocal();
     final now = DateTime.now();
-    if (now.difference(dt).inDays == 0) {
-      final hour = dt.hour > 12 ? dt.hour - 12 : (dt.hour == 0 ? 12 : dt.hour);
-      final ampm = dt.hour >= 12 ? 'PM' : 'AM';
-      final min = dt.minute.toString().padLeft(2, '0');
+    final today = DateTime(now.year, now.month, now.day);
+    final day = DateTime(local.year, local.month, local.day);
+    final diff = today.difference(day).inDays;
+
+    if (diff == 0) {
+      final h24 = local.hour;
+      final hour = h24 % 12 == 0 ? 12 : h24 % 12;
+      final ampm = h24 >= 12 ? 'PM' : 'AM';
+      final min = local.minute.toString().padLeft(2, '0');
       return '$hour:$min $ampm';
-    } else if (now.difference(dt).inDays == 1) {
+    } else if (diff == 1) {
       return 'Yesterday';
     } else {
-      return '${dt.month}/${dt.day}';
+      return '${local.month}/${local.day}';
     }
+  }
+
+  String _previewText(ConversationSummary conv, String? currentUserId) {
+    if (!conv.participant.isActive) return 'Deactivated account';
+    final last = conv.lastMessage;
+    if (last == null) return 'Say hi \u{1F44B}';
+    if (last.isDeleted) return 'Message deleted';
+    final isMine = currentUserId != null && last.senderId == currentUserId;
+    return isMine ? 'You: ${last.body}' : last.body;
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(conversationListProvider);
     final user = ref.watch(authNotifierProvider).user;
+    final presence = ref.watch(presenceProvider);
     final conversations = state.filteredConversations;
+    final colorScheme = Theme.of(context).colorScheme;
+    final isDark = colorScheme.brightness == Brightness.dark;
+    final width = MediaQuery.sizeOf(context).width;
+    final compactFab = width < 260;
+    final fabBackgroundColor = isDark
+        ? colorScheme.secondaryContainer
+        : colorScheme.secondary;
+    final fabForegroundColor = isDark
+        ? colorScheme.onSecondaryContainer
+        : colorScheme.onSecondary;
 
     return Scaffold(
       backgroundColor: AppTheme.surface,
       appBar: AppBar(
         backgroundColor: AppTheme.surface,
         elevation: 0,
-        title: Row(
-          children: [
-            const Text(
-              'Chats',
-              style: TextStyle(
-                color: AppTheme.onSurface,
-                fontWeight: FontWeight.bold,
-                fontSize: 22,
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (kDebugMode)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                decoration: BoxDecoration(
-                  color: AppTheme.tertiary.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 6,
-                      height: 6,
-                      decoration: const BoxDecoration(
-                        color: AppTheme.tertiary,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Text(
-                      'WS LIVE',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.tertiary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-          ],
+        title: Text(
+          'Chats',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            color: AppTheme.onSurface,
+            fontWeight: FontWeight.bold,
+            fontSize: 22,
+          ),
         ),
         actions: [
-          IconButton(
-            icon: const Icon(
-              Icons.person_search,
-              color: AppTheme.onSurfaceVariant,
+          if (width >= 160)
+            IconButton(
+              icon: Icon(Icons.call_rounded, color: AppTheme.onSurfaceVariant),
+              tooltip: 'Calls',
+              onPressed: () => context.push('/call-history'),
             ),
-            tooltip: 'Discover Contacts',
-            onPressed: () => context.push('/discovery'),
-          ),
-          InkWell(
-            onTap: () => context.push('/profile'),
-            borderRadius: BorderRadius.circular(18),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: CircleAvatar(
-                radius: 16,
-                backgroundColor: AppTheme.primary,
-                child: Text(
-                  (user?.name.isNotEmpty ?? false)
-                      ? user!.name[0].toUpperCase()
-                      : 'U',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
+          if (width >= 220)
+            InkWell(
+              onTap: () => context.push('/profile'),
+              borderRadius: BorderRadius.circular(18),
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: 12),
+                child: CircleAvatar(
+                  radius: 16,
+                  backgroundColor: AppTheme.primary,
+                  child: Text(
+                    (user?.name.isNotEmpty ?? false)
+                        ? user!.name[0].toUpperCase()
+                        : 'U',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
                   ),
                 ),
               ),
             ),
-          ),
         ],
       ),
       body: Column(
         children: [
-          // Live Telemetry & Connectivity Pill (debug only)
-          if (kDebugMode)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: AppTheme.surfaceContainerLow,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: const BoxDecoration(
-                            color: AppTheme.tertiary,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Session: Authenticated & Connected',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w500,
-                            color: AppTheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                    Text(
-                      '1-to-1 Foundation',
-                      style: TextStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.bold,
-                        color: AppTheme.secondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-
           // Search Field
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             child: TextField(
               controller: _searchController,
               onChanged: (val) => ref
@@ -450,10 +187,10 @@ class _ConversationListScreenState
                   .setSearchQuery(val),
               decoration: InputDecoration(
                 hintText: 'Search conversations or contacts...',
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: Icon(Icons.search, size: 20),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear, size: 18),
+                        icon: Icon(Icons.clear, size: 18),
                         onPressed: () {
                           _searchController.clear();
                           ref
@@ -462,16 +199,16 @@ class _ConversationListScreenState
                         },
                       )
                     : null,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                contentPadding: EdgeInsets.symmetric(vertical: 10),
               ),
             ),
           ),
 
           // Filter Segment Tabs
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            padding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Container(
-              padding: const EdgeInsets.all(4),
+              padding: EdgeInsets.all(4),
               decoration: BoxDecoration(
                 color: AppTheme.surfaceContainer,
                 borderRadius: BorderRadius.circular(24),
@@ -479,13 +216,21 @@ class _ConversationListScreenState
               child: Row(
                 children: [
                   _buildFilterTab(
+                    tabKey: const Key('chats_tab_all'),
                     label: 'All Chats',
                     filter: ConversationFilter.all,
                     current: state.filter,
                   ),
                   _buildFilterTab(
+                    tabKey: const Key('chats_tab_unread'),
                     label: 'Unread',
                     filter: ConversationFilter.unread,
+                    current: state.filter,
+                  ),
+                  _buildFilterTab(
+                    tabKey: const Key('chats_tab_favourites'),
+                    label: 'Favourites',
+                    filter: ConversationFilter.favourites,
                     current: state.filter,
                   ),
                 ],
@@ -493,30 +238,47 @@ class _ConversationListScreenState
             ),
           ),
 
-          const SizedBox(height: 8),
+          SizedBox(height: 8),
 
-          // Conversation List
+          // Conversation List / Favourites
           Expanded(
-            child: RefreshIndicator(
-              onRefresh: () => ref
-                  .read(conversationListProvider.notifier)
-                  .loadConversations(),
-              child: _buildBody(state, conversations),
-            ),
+            child: state.filter == ConversationFilter.favourites
+                ? FavouritesPane(searchQuery: state.searchQuery)
+                : RefreshIndicator(
+                    onRefresh: () => ref
+                        .read(conversationListProvider.notifier)
+                        .loadConversations(),
+                    child: _buildBody(state, conversations, presence, user?.id),
+                  ),
           ),
         ],
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        backgroundColor: AppTheme.secondary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.chat),
-        label: const Text('New Chat'),
-        onPressed: () => context.push('/discovery'),
-      ),
+      floatingActionButton: compactFab
+          ? FloatingActionButton(
+              key: const Key('new_chat_fab'),
+              tooltip: 'New Chat',
+              // The light `secondary` fill is too bright against the dark
+              // inbox surfaces, so dark mode uses the darker secondary
+              // container and its paired on-colour. Light mode keeps the
+              // existing brand fill.
+              backgroundColor: fabBackgroundColor,
+              foregroundColor: fabForegroundColor,
+              onPressed: () => context.push('/discovery'),
+              child: const Icon(Icons.add),
+            )
+          : FloatingActionButton.extended(
+              key: const Key('new_chat_fab'),
+              backgroundColor: fabBackgroundColor,
+              foregroundColor: fabForegroundColor,
+              icon: const Icon(Icons.add),
+              label: const Text('New Chat'),
+              onPressed: () => context.push('/discovery'),
+            ),
     );
   }
 
   Widget _buildFilterTab({
+    required Key tabKey,
     required String label,
     required ConversationFilter filter,
     required ConversationFilter current,
@@ -524,10 +286,11 @@ class _ConversationListScreenState
     final isSelected = filter == current;
     return Expanded(
       child: GestureDetector(
+        key: tabKey,
         onTap: () =>
             ref.read(conversationListProvider.notifier).setFilter(filter),
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: EdgeInsets.symmetric(horizontal: 2, vertical: 6),
           decoration: BoxDecoration(
             color: isSelected
                 ? AppTheme.surfaceContainerLowest
@@ -538,7 +301,7 @@ class _ConversationListScreenState
                     BoxShadow(
                       color: Colors.black.withValues(alpha: 0.04),
                       blurRadius: 4,
-                      offset: const Offset(0, 1),
+                      offset: Offset(0, 1),
                     ),
                   ]
                 : null,
@@ -546,6 +309,9 @@ class _ConversationListScreenState
           child: Center(
             child: Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
@@ -563,31 +329,33 @@ class _ConversationListScreenState
   Widget _buildBody(
     ConversationListState state,
     List<ConversationSummary> conversations,
+    PresenceState presence,
+    String? currentUserId,
   ) {
     if (state.isLoading && state.conversations.isEmpty) {
-      return const Center(child: CircularProgressIndicator());
+      return Center(child: CircularProgressIndicator());
     }
 
     if (state.errorMessage != null && state.conversations.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.error_outline, size: 48, color: AppTheme.error),
-              const SizedBox(height: 12),
+              Icon(Icons.error_outline, size: 48, color: AppTheme.error),
+              SizedBox(height: 12),
               Text(
                 state.errorMessage!,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppTheme.error),
+                style: TextStyle(color: AppTheme.error),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               OutlinedButton(
                 onPressed: () => ref
                     .read(conversationListProvider.notifier)
                     .loadConversations(),
-                child: const Text('Retry'),
+                child: Text('Retry'),
               ),
             ],
           ),
@@ -598,7 +366,7 @@ class _ConversationListScreenState
     if (conversations.isEmpty) {
       return Center(
         child: Padding(
-          padding: const EdgeInsets.all(24),
+          padding: EdgeInsets.all(24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -609,43 +377,41 @@ class _ConversationListScreenState
                   color: AppTheme.surfaceContainerHigh,
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.mark_chat_read_outlined,
                   size: 32,
                   color: AppTheme.outline,
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               Text(
                 state.filter == ConversationFilter.unread
                     ? 'All Caught Up'
                     : 'No Conversations Yet',
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 18,
                   fontWeight: FontWeight.bold,
                   color: AppTheme.onSurface,
                 ),
               ),
-              const SizedBox(height: 6),
+              SizedBox(height: 6),
               Text(
                 state.filter == ConversationFilter.unread
                     ? 'No unread conversation threads.'
                     : 'Start a chat with someone you know to begin messaging.',
                 textAlign: TextAlign.center,
-                style: const TextStyle(
+                style: TextStyle(
                   fontSize: 13,
                   color: AppTheme.onSurfaceVariant,
                 ),
               ),
-              const SizedBox(height: 16),
+              SizedBox(height: 16),
               ElevatedButton.icon(
-                key: const Key('start_chat_btn'),
+                key: Key('start_chat_btn'),
                 onPressed: () => context.push('/discovery'),
-                icon: const Icon(Icons.chat_bubble_outline, size: 16),
-                label: const Text('Start a chat'),
-                style: ElevatedButton.styleFrom(
-                  minimumSize: const Size(160, 40),
-                ),
+                icon: Icon(Icons.chat_bubble_outline, size: 16),
+                label: Text('Start a chat'),
+                style: ElevatedButton.styleFrom(minimumSize: Size(160, 40)),
               ),
             ],
           ),
@@ -654,26 +420,29 @@ class _ConversationListScreenState
     }
 
     return ListView.separated(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       itemCount: conversations.length,
-      separatorBuilder: (context, index) => const SizedBox(height: 8),
+      separatorBuilder: (context, index) => SizedBox(height: 8),
       itemBuilder: (context, index) {
         final conv = conversations[index];
         final participant = conv.participant;
         final name = participant.name;
         final isActive = participant.isActive;
+        final presenceStatus = presence.statusFor(participant.id);
+        final isUnread = conv.unreadCount > 0;
+        final preview = _previewText(conv, currentUserId);
 
         return Dismissible(
           key: Key(conv.id),
           direction: DismissDirection.endToStart,
           background: Container(
             alignment: Alignment.centerRight,
-            padding: const EdgeInsets.symmetric(horizontal: 20),
+            padding: EdgeInsets.symmetric(horizontal: 20),
             decoration: BoxDecoration(
               color: AppTheme.error,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Row(
+            child: Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
                 Icon(Icons.delete_outline, color: Colors.white),
@@ -697,7 +466,7 @@ class _ConversationListScreenState
             onTap: () => context.push('/conversations/${conv.id}'),
             onLongPress: () => _confirmDeleteConversation(context, conv),
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: EdgeInsets.all(12),
               decoration: BoxDecoration(
                 color: AppTheme.surfaceContainerLowest,
                 borderRadius: BorderRadius.circular(16),
@@ -705,7 +474,7 @@ class _ConversationListScreenState
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.02),
                     blurRadius: 4,
-                    offset: const Offset(0, 1),
+                    offset: Offset(0, 1),
                   ),
                 ],
               ),
@@ -720,7 +489,7 @@ class _ConversationListScreenState
                             : AppTheme.outlineVariant,
                         child: Text(
                           name.isNotEmpty ? name[0].toUpperCase() : '?',
-                          style: const TextStyle(
+                          style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.bold,
                             fontSize: 16,
@@ -735,7 +504,7 @@ class _ConversationListScreenState
                             width: 12,
                             height: 12,
                             decoration: BoxDecoration(
-                              color: AppTheme.tertiary,
+                              color: presenceColor(presenceStatus),
                               shape: BoxShape.circle,
                               border: Border.all(
                                 color: AppTheme.surfaceContainerLowest,
@@ -746,7 +515,7 @@ class _ConversationListScreenState
                         ),
                     ],
                   ),
-                  const SizedBox(width: 12),
+                  SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -757,6 +526,7 @@ class _ConversationListScreenState
                             Expanded(
                               child: Text(
                                 name,
+                                maxLines: 1,
                                 style: TextStyle(
                                   fontSize: 15,
                                   fontWeight: FontWeight.bold,
@@ -767,39 +537,49 @@ class _ConversationListScreenState
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
-                            Text(
-                              _formatTimestamp(conv.lastActivityAt),
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: conv.unreadCount > 0
-                                    ? AppTheme.secondary
-                                    : AppTheme.onSurfaceVariant,
-                                fontWeight: conv.unreadCount > 0
-                                    ? FontWeight.bold
-                                    : FontWeight.normal,
+                            const SizedBox(width: 8),
+                            Flexible(
+                              child: Text(
+                                _formatTimestamp(conv.lastActivityAt),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                textAlign: TextAlign.right,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: conv.unreadCount > 0
+                                      ? AppTheme.secondary
+                                      : AppTheme.onSurfaceVariant,
+                                  fontWeight: conv.unreadCount > 0
+                                      ? FontWeight.bold
+                                      : FontWeight.normal,
+                                ),
                               ),
                             ),
                           ],
                         ),
-                        const SizedBox(height: 4),
+                        SizedBox(height: 4),
                         Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
                               child: Text(
-                                isActive
-                                    ? '1-to-1 secure conversation thread'
-                                    : 'Deactivated account (Fellow User)',
+                                preview,
                                 style: TextStyle(
                                   fontSize: 13,
-                                  color: AppTheme.onSurfaceVariant,
+                                  fontWeight: isUnread
+                                      ? FontWeight.w600
+                                      : FontWeight.normal,
+                                  color: isUnread
+                                      ? AppTheme.onSurface
+                                      : AppTheme.onSurfaceVariant,
                                 ),
+                                maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                               ),
                             ),
                             if (conv.unreadCount > 0)
                               Container(
-                                padding: const EdgeInsets.symmetric(
+                                padding: EdgeInsets.symmetric(
                                   horizontal: 6,
                                   vertical: 2,
                                 ),
@@ -809,7 +589,7 @@ class _ConversationListScreenState
                                 ),
                                 child: Text(
                                   '${conv.unreadCount}',
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     color: Colors.white,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold,

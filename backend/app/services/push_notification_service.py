@@ -1,28 +1,56 @@
+"""Push notification delivery (FCM).
+
+Storage model (Option A consolidation): the device-token registration lives on
+the authenticated **session** row. A registration therefore belongs to exactly
+one session, is revoked together with that session (logout / revocation /
+deactivation), and supports several concurrently active device sessions for
+the same user.
+
+Delivery attempts are recorded through structured server-side logging instead
+of a delivery table. Log records contain diagnostic metadata only — never raw
+device tokens, message bodies, OTPs or access tokens.
+"""
+
 import hashlib
 import logging
 import os
+import threading
+import time
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, ClassVar
 
 from cryptography.fernet import Fernet, InvalidToken
 from fastapi import HTTPException, status
 from firebase_admin.exceptions import FirebaseError
 from google.auth.exceptions import GoogleAuthError
-from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session as DbSession
 
 from app.core.config import settings
 from app.db.session import SessionLocal
+from app.models.block import UserBlock
 from app.models.conversation import ConversationParticipant
 from app.models.message import Message
-from app.models.push_notification import PushDeviceToken, PushNotificationDelivery
 from app.models.session import Session as UserSession
 from app.models.user import User
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("pulsechat.push")
 
 
 class PushNotificationService:
+    """Device registration lifecycle and message push delivery."""
+
+    # Duplicate suppression is process-local: it protects against a repeated
+    # dispatch of the same message to the same session inside one backend
+    # process. With multiple workers this guarantee is per worker only
+    # (documented limitation — see the remediation report).
+    DEDUPE_WINDOW_SECONDS = 3600
+    _dispatch_lock = threading.Lock()
+    _recent_dispatches: ClassVar[dict[tuple[str, str], float]] = {}
+
+    # ------------------------------------------------------------------
+    # Configuration helpers
+    # ------------------------------------------------------------------
+
     @staticmethod
     def _fernet() -> Fernet:
         encryption_key = settings.FCM_TOKEN_ENCRYPTION_KEY
@@ -44,116 +72,214 @@ class PushNotificationService:
         return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
     @staticmethod
+    def _safe_ref(value: str) -> str:
+        """Non-reversible short reference usable in logs."""
+        return hashlib.sha256(value.encode("utf-8")).hexdigest()[:12]
+
+    @staticmethod
+    def _log_event(
+        event: str,
+        *,
+        outcome: str,
+        category: str = "message",
+        session_ref: str | None = None,
+        message_ref: str | None = None,
+        error_category: str | None = None,
+        level: int = logging.INFO,
+    ) -> None:
+        parts = [
+            f"event={event}",
+            f"category={category}",
+            f"outcome={outcome}",
+        ]
+        if message_ref:
+            parts.append(f"message_ref={message_ref}")
+        if session_ref:
+            parts.append(f"session_ref={session_ref}")
+        if error_category:
+            parts.append(f"error_category={error_category}")
+        logger.log(level, "push.delivery " + " ".join(parts))
+
+    # ------------------------------------------------------------------
+    # Duplicate suppression (process-local)
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def _claim_dispatch(cls, message_id: str, session_id: str) -> bool:
+        """Return True when this (message, session) pair may be pushed."""
+        key = (message_id, session_id)
+        now = time.monotonic()
+        with cls._dispatch_lock:
+            expired = [
+                k
+                for k, ts in cls._recent_dispatches.items()
+                if now - ts > cls.DEDUPE_WINDOW_SECONDS
+            ]
+            for k in expired:
+                cls._recent_dispatches.pop(k, None)
+            if key in cls._recent_dispatches:
+                return False
+            cls._recent_dispatches[key] = now
+            return True
+
+    @classmethod
+    def reset_dispatch_state(cls) -> None:
+        """Clear the duplicate-suppression state (test isolation)."""
+        with cls._dispatch_lock:
+            cls._recent_dispatches.clear()
+
+    # ------------------------------------------------------------------
+    # Registration lifecycle
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def _clear_registration(session: UserSession, now: datetime) -> None:
+        session.push_token_hash = None
+        session.encrypted_push_token = None
+        session.push_platform = None
+        session.push_is_active = False
+
+    @classmethod
     def register_device(
+        cls,
         db: DbSession,
         *,
         user_id: str,
         session_id: str,
         token: str,
         platform: str,
-    ) -> PushDeviceToken:
-        fernet = PushNotificationService._fernet()
-        token_hash = PushNotificationService._token_hash(token)
+    ) -> str:
+        """Register (or refresh) the push token of an authenticated session.
+
+        Returns the identifier of the session that owns the registration.
+        """
+        fernet = cls._fernet()
+        token_hash = cls._token_hash(token)
         now = datetime.now(timezone.utc)
-        device = (
-            db.query(PushDeviceToken)
-            .filter(PushDeviceToken.token_hash == token_hash)
+
+        session = (
+            db.query(UserSession)
+            .filter(UserSession.id == session_id, UserSession.user_id == user_id)
             .first()
         )
-
-        if device is None:
-            device = PushDeviceToken(
-                user_id=user_id,
-                session_id=session_id,
-                token_hash=token_hash,
-                encrypted_token=fernet.encrypt(token.encode("utf-8")).decode("ascii"),
-                platform=platform,
-                is_active=True,
-                created_at=now,
-                last_seen_at=now,
-                updated_at=now,
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Session not found.",
             )
-            db.add(device)
-        else:
-            PushNotificationService._refresh_device(
-                device,
-                fernet=fernet,
-                user_id=user_id,
-                session_id=session_id,
-                token=token,
-                platform=platform,
-                now=now,
+        if session.is_revoked:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Session is no longer active.",
             )
 
-        try:
-            db.commit()
-        except IntegrityError:
-            db.rollback()
-            device = (
-                db.query(PushDeviceToken)
-                .filter(PushDeviceToken.token_hash == token_hash)
-                .first()
-            )
-            if device is None:
-                raise HTTPException(
-                    status_code=status.HTTP_409_CONFLICT,
-                    detail="Unable to register push device.",
-                ) from None
-            PushNotificationService._refresh_device(
-                device,
-                fernet=fernet,
-                user_id=user_id,
-                session_id=session_id,
-                token=token,
-                platform=platform,
-                now=now,
-            )
-            db.commit()
-
-        db.refresh(device)
-        return device
-
-    @staticmethod
-    def _refresh_device(
-        device: PushDeviceToken,
-        *,
-        fernet: Fernet,
-        user_id: str,
-        session_id: str,
-        token: str,
-        platform: str,
-        now: datetime,
-    ) -> None:
-        device.user_id = user_id
-        device.session_id = session_id
-        device.encrypted_token = fernet.encrypt(token.encode("utf-8")).decode("ascii")
-        device.platform = platform
-        device.is_active = True
-        device.last_seen_at = now
-        device.updated_at = now
-
-    @staticmethod
-    def unregister_device(
-        db: DbSession, *, user_id: str, session_id: str, token: str
-    ) -> bool:
-        token_hash = PushNotificationService._token_hash(token)
-        device = (
-            db.query(PushDeviceToken)
+        # A token can only be active on one session: if the same device token
+        # is registered elsewhere (device handed over / account switch), the
+        # previous registration is released deterministically.
+        previous_holders = (
+            db.query(UserSession)
             .filter(
-                PushDeviceToken.token_hash == token_hash,
-                PushDeviceToken.user_id == user_id,
-                PushDeviceToken.session_id == session_id,
-                PushDeviceToken.is_active == True,
+                UserSession.push_token_hash == token_hash,
+                UserSession.id != session.id,
             )
+            .all()
+        )
+        for previous in previous_holders:
+            cls._clear_registration(previous, now)
+            cls._log_event(
+                "device_registration_released",
+                outcome="released",
+                session_ref=cls._safe_ref(previous.id),
+                error_category="token_moved",
+                level=logging.WARNING,
+            )
+        # The release must be written before the new registration: the token
+        # hash is unique across sessions.
+        db.flush()
+
+        session.push_token_hash = token_hash
+        session.encrypted_push_token = fernet.encrypt(token.encode("utf-8")).decode(
+            "ascii"
+        )
+        session.push_platform = platform
+        session.push_is_active = True
+        session.push_registered_at = session.push_registered_at or now
+        session.push_last_seen_at = now
+        db.commit()
+
+        cls._log_event(
+            "device_registered",
+            outcome="registered",
+            session_ref=cls._safe_ref(session.id),
+        )
+        return session.id
+
+    @classmethod
+    def unregister_device(
+        cls, db: DbSession, *, user_id: str, session_id: str, token: str
+    ) -> bool:
+        """Release the push registration of a session for the given token."""
+        token_hash = cls._token_hash(token)
+        session = (
+            db.query(UserSession)
+            .filter(UserSession.id == session_id, UserSession.user_id == user_id)
             .first()
         )
-        if device is None:
+        if (
+            session is None
+            or not session.push_is_active
+            or session.push_token_hash != token_hash
+        ):
             return False
 
-        device.is_active = False
-        device.updated_at = datetime.now(timezone.utc)
+        now = datetime.now(timezone.utc)
+        cls._clear_registration(session, now)
         db.commit()
+        cls._log_event(
+            "device_unregistered",
+            outcome="unregistered",
+            session_ref=cls._safe_ref(session.id),
+        )
         return True
+
+    @classmethod
+    def disable_session_push(cls, db: DbSession, session_id: str) -> None:
+        """Disable the push registration of one session (logout/revocation)."""
+        session = db.query(UserSession).filter(UserSession.id == session_id).first()
+        if session is None or not session.push_is_active:
+            return
+        now = datetime.now(timezone.utc)
+        cls._clear_registration(session, now)
+        session.push_last_seen_at = now
+        db.commit()
+        cls._log_event(
+            "device_disabled",
+            outcome="disabled",
+            session_ref=cls._safe_ref(session.id),
+        )
+
+    @classmethod
+    def disable_user_push(cls, db: DbSession, user_id: str) -> None:
+        """Disable every push registration of a user (deactivation)."""
+        now = datetime.now(timezone.utc)
+        sessions = (
+            db.query(UserSession)
+            .filter(UserSession.user_id == user_id, UserSession.push_is_active == True)
+            .all()
+        )
+        for session in sessions:
+            cls._clear_registration(session, now)
+        if sessions:
+            db.commit()
+        cls._log_event(
+            "devices_disabled_for_user",
+            outcome="disabled",
+            session_ref=cls._safe_ref(user_id),
+        )
+
+    # ------------------------------------------------------------------
+    # Provider
+    # ------------------------------------------------------------------
 
     @staticmethod
     def _get_sender() -> Any | None:
@@ -194,14 +320,37 @@ class PushNotificationService:
             )
             return None
 
-    @staticmethod
-    def dispatch_message_notification(message_id: str) -> None:
-        sender = PushNotificationService._get_sender()
+    # ------------------------------------------------------------------
+    # Dispatch
+    # ------------------------------------------------------------------
+
+    @classmethod
+    def dispatch_message_notification(cls, message_id: str) -> None:
+        """Push a message notification to the recipient's active sessions.
+
+        The message itself is already persisted: a push failure never affects
+        message state (SENT/DELIVERED/READ) and never rolls back the message.
+        """
+        sender = cls._get_sender()
         if sender is None:
+            cls._log_event(
+                "dispatch_skipped",
+                outcome="skipped",
+                message_ref=cls._safe_ref(message_id),
+                error_category="provider_unavailable",
+                level=logging.INFO,
+            )
             return
         try:
-            fernet = PushNotificationService._fernet()
+            fernet = cls._fernet()
         except HTTPException:
+            cls._log_event(
+                "dispatch_skipped",
+                outcome="skipped",
+                message_ref=cls._safe_ref(message_id),
+                error_category="token_encryption_unavailable",
+                level=logging.WARNING,
+            )
             return
 
         now = datetime.now(timezone.utc)
@@ -229,57 +378,103 @@ class PushNotificationService:
                 .first()
             )
             if recipient is None:
+                cls._log_event(
+                    "dispatch_skipped",
+                    outcome="skipped",
+                    message_ref=cls._safe_ref(message_id),
+                    error_category="no_eligible_recipient",
+                    level=logging.INFO,
+                )
                 return
 
-            devices = (
-                db.query(PushDeviceToken)
-                .join(User, User.id == PushDeviceToken.user_id)
-                .join(UserSession, UserSession.id == PushDeviceToken.session_id)
+            # Blocking is directional: if either side blocked the other, the
+            # push is not delivered.
+            block_exists = (
+                db.query(UserBlock.id)
                 .filter(
-                    PushDeviceToken.user_id == recipient.id,
-                    PushDeviceToken.is_active == True,
-                    User.is_active == True,
+                    (
+                        (UserBlock.blocker_id == recipient.id)
+                        & (UserBlock.blocked_id == message.sender_id)
+                    )
+                    | (
+                        (UserBlock.blocker_id == message.sender_id)
+                        & (UserBlock.blocked_id == recipient.id)
+                    )
+                )
+                .first()
+            )
+            if block_exists is not None:
+                cls._log_event(
+                    "dispatch_skipped",
+                    outcome="skipped",
+                    message_ref=cls._safe_ref(message_id),
+                    error_category="blocked",
+                    level=logging.INFO,
+                )
+                return
+
+            sessions = (
+                db.query(UserSession)
+                .join(User, User.id == UserSession.user_id)
+                .filter(
+                    UserSession.user_id == recipient.id,
+                    UserSession.push_is_active == True,
+                    UserSession.push_token_hash.isnot(None),
                     UserSession.is_revoked == False,
                     UserSession.expires_at > now,
+                    User.is_active == True,
+                    User.is_verified == True,
                 )
                 .all()
             )
+            if not sessions:
+                cls._log_event(
+                    "dispatch_skipped",
+                    outcome="skipped",
+                    message_ref=cls._safe_ref(message_id),
+                    error_category="no_active_device",
+                    level=logging.INFO,
+                )
+                return
 
+            # The payload never contains the message body: only identifiers
+            # that the receiving client validates against the API.
             data = {
                 "type": "message",
                 "conversation_id": message.conversation_id,
                 "message_id": message.id,
                 "sequence": str(message.sequence),
             }
-            for device in devices:
-                if (
-                    db.query(PushNotificationDelivery.id)
-                    .filter(
-                        PushNotificationDelivery.message_id == message.id,
-                        PushNotificationDelivery.device_token_id == device.id,
-                    )
-                    .first()
-                    is not None
-                ):
-                    continue
 
-                delivery = PushNotificationDelivery(
-                    message_id=message.id,
-                    device_token_id=device.id,
-                    status="attempting",
-                    attempted_at=now,
-                )
-                db.add(delivery)
-                try:
-                    db.commit()
-                except IntegrityError:
-                    db.rollback()
+            for session in sessions:
+                if not cls._claim_dispatch(message.id, session.id):
+                    cls._log_event(
+                        "delivery_skipped",
+                        outcome="skipped",
+                        session_ref=cls._safe_ref(session.id),
+                        message_ref=cls._safe_ref(message.id),
+                        error_category="duplicate_suppressed",
+                        level=logging.INFO,
+                    )
                     continue
 
                 try:
                     token = fernet.decrypt(
-                        device.encrypted_token.encode("ascii")
+                        (session.encrypted_push_token or "").encode("ascii")
                     ).decode("utf-8")
+                except (InvalidToken, ValueError):
+                    cls._disable_registration(db, session, now)
+                    cls._log_event(
+                        "delivery_failed",
+                        outcome="failed",
+                        session_ref=cls._safe_ref(session.id),
+                        message_ref=cls._safe_ref(message.id),
+                        error_category="token_decryption_failed",
+                        level=logging.WARNING,
+                    )
+                    continue
+
+                try:
                     provider_message_id = sender.send(
                         token=token,
                         title="PulseChat",
@@ -287,12 +482,6 @@ class PushNotificationService:
                         data=data,
                         collapse_id=message.id,
                     )
-                except InvalidToken:
-                    device.is_active = False
-                    device.updated_at = now
-                    delivery.status = "invalid"
-                    delivery.error_code = "token_decryption_failed"
-                    db.commit()
                 except (FirebaseError, OSError, ValueError) as error:
                     error_name = type(error).__name__
                     is_unregistered = error_name in {
@@ -300,23 +489,36 @@ class PushNotificationService:
                         "SenderIdMismatchError",
                     }
                     if is_unregistered:
-                        device.is_active = False
-                        device.updated_at = now
-                    delivery.status = "invalid" if is_unregistered else "failed"
-                    delivery.error_code = (
-                        "unregistered" if is_unregistered else "provider_error"
-                    )
-                    db.commit()
-                    logger.warning(
-                        "FCM delivery failed for message %s (%s).",
-                        message.id,
-                        error_name,
+                        cls._disable_registration(db, session, now)
+                    cls._log_event(
+                        "delivery_failed",
+                        outcome="invalid" if is_unregistered else "failed",
+                        session_ref=cls._safe_ref(session.id),
+                        message_ref=cls._safe_ref(message.id),
+                        error_category=(
+                            "unregistered" if is_unregistered else "provider_error"
+                        ),
+                        level=logging.WARNING,
                     )
                 else:
-                    delivery.status = "sent"
-                    delivery.provider_message_id = str(provider_message_id)[:256]
-                    delivery.sent_at = datetime.now(timezone.utc)
-                    db.commit()
+                    cls._log_event(
+                        "delivery_sent",
+                        outcome="sent",
+                        session_ref=cls._safe_ref(session.id),
+                        message_ref=cls._safe_ref(message.id),
+                    )
+                    logger.debug(
+                        "push provider accepted message %s (provider_message_id=%s).",
+                        message.id,
+                        str(provider_message_id)[:256],
+                    )
+
+    @classmethod
+    def _disable_registration(
+        cls, db: DbSession, session: UserSession, now: datetime
+    ) -> None:
+        cls._clear_registration(session, now)
+        db.commit()
 
 
 class _FirebaseAdminPushSender:

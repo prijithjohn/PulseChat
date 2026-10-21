@@ -1,7 +1,7 @@
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Unicode
 
 from app.db.base import Base
 
@@ -21,7 +21,7 @@ class CallRecord(Base):
     caller_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     callee_id = Column(String(36), ForeignKey("users.id"), nullable=False, index=True)
     is_video = Column(Boolean, default=False, nullable=False)
-    status = Column(String(20), nullable=False)
+    status = Column(Unicode(20), nullable=False)
     initiated_at = Column(
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc),
@@ -30,5 +30,5 @@ class CallRecord(Base):
     accepted_at = Column(DateTime(timezone=True), nullable=True)
     connected_at = Column(DateTime(timezone=True), nullable=True)
     ended_at = Column(DateTime(timezone=True), nullable=True)
-    end_reason = Column(String(64), nullable=True)
+    end_reason = Column(Unicode(64), nullable=True)
     state_version = Column(Integer, default=0, nullable=False)

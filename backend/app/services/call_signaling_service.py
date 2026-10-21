@@ -374,6 +374,9 @@ class CallSignalingService:
                         "state_version": call.state_version,
                     },
                 )
+                # Both participants are now engaged in an active call.
+                ws_manager.set_in_call(call.caller_id, True)
+                ws_manager.set_in_call(call.callee_id, True)
 
             elif event_type == "call.offer":
                 data = CallOfferPayload.model_validate(payload)
@@ -797,10 +800,10 @@ class CallSignalingService:
                 session_id,
             )
             return
-        if (
-            call.conversation_id != data.conversation_id
-            or {user.id, peer_user.id} != {call.caller_id, call.callee_id}
-        ):
+        if call.conversation_id != data.conversation_id or {user.id, peer_user.id} != {
+            call.caller_id,
+            call.callee_id,
+        }:
             await cls._send_error(
                 user.id,
                 data.call_id,
@@ -995,7 +998,18 @@ class CallSignalingService:
             "state_version": call.state_version,
         }
         cls._remove_call(call, terminal_event=terminal_event)
+        cls._clear_call_presence(call)
         return terminal_event
+
+    @classmethod
+    def _clear_call_presence(cls, call: _ActiveCall) -> None:
+        """Drop the in-call presence state for both participants on teardown.
+
+        Peers infer the transition back to ``online`` from the terminal call
+        event and the next presence refresh, so no extra push is required.
+        """
+        for user_id in (call.caller_id, call.callee_id):
+            ws_manager.set_in_call(user_id, False)
 
     @staticmethod
     def _tombstone_matches(
@@ -1005,16 +1019,14 @@ class CallSignalingService:
         session_id: str,
         data: CallResumePayload,
     ) -> bool:
-        if (
-            tombstone.conversation_id != data.conversation_id
-            or {user_id, peer_user_id} != {tombstone.caller_id, tombstone.callee_id}
-        ):
+        if tombstone.conversation_id != data.conversation_id or {
+            user_id,
+            peer_user_id,
+        } != {tombstone.caller_id, tombstone.callee_id}:
             return False
         is_caller = user_id == tombstone.caller_id
         owner_session_id = (
-            tombstone.caller_session_id
-            if is_caller
-            else tombstone.callee_session_id
+            tombstone.caller_session_id if is_caller else tombstone.callee_session_id
         )
         expected_hash = (
             tombstone.caller_resume_secret_hash

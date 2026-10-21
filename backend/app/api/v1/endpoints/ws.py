@@ -13,6 +13,7 @@ from app.models.conversation import ConversationParticipant
 from app.models.session import Session as UserSession
 from app.models.user import User
 from app.services.call_signaling_service import CallSignalingService
+from app.services.presence_service import get_peer_ids
 
 logger = logging.getLogger(__name__)
 
@@ -105,7 +106,9 @@ def _get_active_user_from_token(token: str) -> tuple[User, str] | None:
             )
             return None
         if not user:
-            _log_auth_rejection("user_not_found", user_id=user_id, session_id=session_id)
+            _log_auth_rejection(
+                "user_not_found", user_id=user_id, session_id=session_id
+            )
             return None
         if not user.is_active:
             _log_auth_rejection("user_inactive", user_id=user_id, session_id=session_id)
@@ -124,20 +127,7 @@ def _get_user_conversations_peers(user_id: str) -> list[str]:
     """Retrieve all peer participant user IDs for the active user."""
     db: DbSession = SessionLocal()
     try:
-        my_conv_ids = (
-            db.query(ConversationParticipant.conversation_id)
-            .filter(ConversationParticipant.user_id == user_id)
-            .subquery()
-        )
-        peer_ids = (
-            db.query(ConversationParticipant.user_id)
-            .filter(
-                ConversationParticipant.conversation_id.in_(my_conv_ids),
-                ConversationParticipant.user_id != user_id,
-            )
-            .all()
-        )
-        return [p[0] for p in peer_ids]
+        return get_peer_ids(db, user_id)
     finally:
         db.close()
 
@@ -287,10 +277,15 @@ async def websocket_endpoint(
                     target_id = payload.get("user_id")
                     # Expose presence only to users participating in a shared
                     # conversation or to the requesting user themselves.
+                    # The peer set is re-read per query: conversations created
+                    # after this socket connected otherwise stay invisible and
+                    # the client would keep reporting a stale presence state.
                     if target_id and (
-                        target_id == user_id or target_id in peers
+                        target_id == user_id
+                        or target_id in _get_user_conversations_peers(user_id)
                     ):
                         is_on = ws_manager.is_online(target_id)
+                        in_call = ws_manager.is_in_call(target_id)
                         await websocket.send_text(
                             json.dumps(
                                 {
@@ -298,6 +293,12 @@ async def websocket_endpoint(
                                     "payload": {
                                         "user_id": target_id,
                                         "is_online": is_on,
+                                        "in_call": in_call,
+                                        "state": (
+                                            "in_call"
+                                            if in_call
+                                            else ("online" if is_on else "offline")
+                                        ),
                                     },
                                 }
                             )
@@ -337,8 +338,12 @@ async def websocket_endpoint(
                 )
             finally:
                 db_call.close()
+            # Re-read the peer set: conversations created after this socket
+            # connected are not in the connect-time snapshot, and an offline
+            # broadcast dropped for a current peer leaves that peer showing a
+            # stale "online" state forever.
             await ws_manager.broadcast_event(
-                peers,
+                _get_user_conversations_peers(user_id),
                 "presence.offline",
                 {"user_id": user_id},
             )
@@ -358,7 +363,7 @@ async def websocket_endpoint(
             finally:
                 db_call.close()
             await ws_manager.broadcast_event(
-                peers,
+                _get_user_conversations_peers(user_id),
                 "presence.offline",
                 {"user_id": user_id},
             )

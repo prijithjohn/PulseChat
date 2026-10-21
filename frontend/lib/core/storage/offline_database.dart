@@ -101,6 +101,26 @@ class OfflineDatabase extends _$OfflineDatabase {
         .toList();
   }
 
+  /// Removes this conversation's cached history ("Clear chat").
+  ///
+  /// Only local rows are touched: the server keeps the shared messages and the
+  /// per-participant clear watermark hides them for this account only.
+  Future<void> deleteCachedMessages(String conversationId) async {
+    await (delete(
+      localMessages,
+    )..where((tbl) => tbl.conversationId.equals(conversationId))).go();
+  }
+
+  /// Removes unsent messages for a conversation that was just cleared.
+  ///
+  /// Replaying the outbox after a clear would make pre-clear messages
+  /// reappear, so queued rows for that conversation are discarded too.
+  Future<void> deletePendingOutgoingMessages(String conversationId) async {
+    await (delete(
+      pendingOutgoingMessages,
+    )..where((tbl) => tbl.conversationId.equals(conversationId))).go();
+  }
+
   Future<void> enqueueOutgoingMessage({
     required String conversationId,
     required String senderId,

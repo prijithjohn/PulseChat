@@ -137,6 +137,50 @@ void main() {
 
       expect(actions, isEmpty);
     });
+
+    test('releases the device registration when the device logs out', () async {
+      final messaging = _FakePushMessagingGateway()..token = 'token-1';
+      final repository = _FakePushDeviceRepository();
+      final coordinator = _coordinator(messaging, repository);
+      addTearDown(coordinator.dispose);
+
+      await coordinator.initialize();
+      await coordinator.onAuthenticationChanged('user-1');
+      expect(repository.registeredTokens, ['token-1']);
+
+      await coordinator.unregisterCurrentDevice();
+
+      expect(repository.unregisteredTokens, ['token-1']);
+    });
+
+    test('a failing unregistration never breaks the logout', () async {
+      final messaging = _FakePushMessagingGateway()..token = 'token-1';
+      final repository = _FakePushDeviceRepository()..failUnregister = true;
+      final coordinator = _coordinator(messaging, repository);
+      addTearDown(coordinator.dispose);
+
+      await coordinator.initialize();
+      await coordinator.onAuthenticationChanged('user-1');
+
+      await coordinator.unregisterCurrentDevice();
+
+      expect(repository.unregisterAttempts, 1);
+    });
+
+    test(
+      'a logout without a registered token does not call the backend',
+      () async {
+        final messaging = _FakePushMessagingGateway();
+        final repository = _FakePushDeviceRepository();
+        final coordinator = _coordinator(messaging, repository);
+        addTearDown(coordinator.dispose);
+
+        await coordinator.initialize();
+        await coordinator.unregisterCurrentDevice();
+
+        expect(repository.unregisteredTokens, isEmpty);
+      },
+    );
   });
 }
 
@@ -229,6 +273,8 @@ class _FakePushDeviceRepository implements PushDeviceRepository {
   final List<String> registeredTokens = [];
   final List<String> unregisteredTokens = [];
   final _tokenTwoRegistered = Completer<void>();
+  bool failUnregister = false;
+  int unregisterAttempts = 0;
 
   Future<void> get tokenTwoRegistered => _tokenTwoRegistered.future;
 
@@ -245,6 +291,10 @@ class _FakePushDeviceRepository implements PushDeviceRepository {
 
   @override
   Future<void> unregister({required String token}) async {
+    unregisterAttempts++;
+    if (failUnregister) {
+      throw StateError('unregistration failed');
+    }
     unregisteredTokens.add(token);
   }
 }

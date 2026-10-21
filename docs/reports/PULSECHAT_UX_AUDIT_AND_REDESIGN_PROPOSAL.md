@@ -634,15 +634,59 @@ _Recorded after the approved implementation pass. An item is marked **Done** onl
 | P3-C: All / Unread filter chips | Done (pre-existing), Offline Cache filter removed | Filter chips verified; offline chip removed without changing caching code |
 | P3-D: `Shift+Enter` newline on web/desktop | Done | Composer shortcut now matches unmodified `Enter` only |
 
+### Phase UX-5 — Presence, Previews and Copy Polish (annotated-screenshot batch)
+| Item | Status | Validation |
+| --- | --- | --- |
+| 1: Profile — remove the "Connectivity and Network Health" panel; drop the dark badge on the phone row and rename the identity labels | Done | Panel and badge removed; labels renamed to "Phone Number"/"Recovery Email"; `flutter analyze` clean |
+| 2: New Chat — single unified search bar (name **or** phone); keep the chat action; overflow menu ordered Voice call → Video call → Block (last) | Done | Backend unified `q` search + `tests/test_users.py::test_user_discovery_unified_query`; `SegmentedButton`/`SearchMode` removed; `user_provider_test.dart` updated; menu wired to the call flow |
+| 3: Chats list — remove technical chrome (`WS LIVE`, "Session: Authenticated & Connected") and the placeholder subtitle; show the last-message preview; unread rows render bright/bold until opened; presence dot green/grey/red | Done | API `last_message` + `participant.is_online`/`in_call` (backend `TestConversationSummaryPreview`); new `presenceProvider` unit tests; `conversation_model_test.dart` preview parsing |
+| 4: Chat — presence dot beside the peer name (green/grey/red); ticks: single = sent, double = delivered, double solid = read | Done | `chat_screen.dart` header + tick renderer updated; `flutter analyze` clean |
+| 5: Calls — "User is offline" copy; End button works from voice and video error/ended states; targeted call-quality tuning | Done | `exitCall` handles finished/failed states and dismisses; `_availabilityMessage('offline')` → "User is offline"; `call_service.dart` adds echo/noise/AGC, 720p/30fps, max-bundle/rtcp-mux, ICE pool and sender bitrate caps |
+
+**Source and Master Spec verification (presence):** MASTER_SPEC Section 19 previously defined presence as online/offline only. This pass adds an approved tri-state model with `in_call`, and documents it in Section 19. The `in_call` transition is surfaced via the conversation summary and `presence.status`; live peer transitions are derived client-side from the call lifecycle so no extra presence push events are introduced (keeping the strict WebSocket event-sequence tests intact). `last_message` is an additive field on the conversation-summary API.
+
+### Phase UX-6 — Calls Log, Profile Cleanup, Local Time
+| Item | Status | Validation |
+| --- | --- | --- |
+| 6a: Home app bar — remove the duplicate "new contact" action and add a Calls entry | Done | `conversation_list_screen.dart` app bar: `person_search` (→ `/discovery`, duplicated New Chat) replaced by `Icons.call_rounded` (→ `/call-history`); new route registered in `app_router.dart`; `flutter analyze` clean |
+| 6b: WhatsApp-style call log — everyone who called, missed shown in red, call-back | Done | New `CallHistoryScreen` + `CallLogEntry` + `CallRepository` + `callHistoryProvider`, reading the existing `GET /api/v1/calls` (no backend change). Entries grouped by day, red missed-call styling, per-row voice/video call-back reusing the existing `callProvider.initiateCall`; `flutter analyze` clean |
+| 6c: Profile — remove "Recovery Email" and the duplicate "Reset Password" tile | Done | `profile_screen.dart`: email identity tile and the Reset Password row (→ `/forgot-password`) removed; Change Password retained. Sign-up email-verification flow and backend email endpoints intentionally untouched |
+| 6d: Timestamps show local (IST) time, not UTC | Done | `conversation_list_screen._formatTimestamp`, `chat_screen._DateSeparator._label` and `_isSameDay` now convert to the device timezone before formatting; `flutter analyze` clean; no tests referenced the prior UTC rendering |
+
+**Design note (time):** timestamps are rendered in the **device's local timezone** rather than a hard-coded IST value, so the fix is correct for every user while showing IST on an Indian device. All backend timestamps remain UTC instants; only presentation converts.
+
+### Phase UX-7 — Realtime Reliability Fixes (evidence-based bug batch)
+User-reported on live two-device testing (Chrome + Samsung phone): duplicate empty chat-list rows ("pors"), peers staying "online" after the app is closed, and a message sent into a brand-new conversation not appearing for the recipient until the app was reopened.
+
+**Evidence gathered first:**
+- DB inspection: `PAIR 4d9ab0e1<=>e47ecaba` had **4 conversations created within 40 ms** (3 empty, 1 holding the "hello" message); `PAIR 47f392f3<=>88d7c373` the same pattern — a concurrent check-then-create race in `POST /conversations`.
+- Code trace: `ws.py` snapshotted the peer set at socket connect; `presence.offline` and `presence.query` authorization used the stale snapshot, so conversations created after connect never received offline events.
+- Code trace: `ConversationListState.withMessage` returns unchanged when the conversation id is absent from the list, so a peer-initiated first message never surfaced a row.
+
+| Item | Status | Validation |
+| --- | --- | --- |
+| 7a: duplicate 1-to-1 threads from racing `POST /conversations` | Done | `ConversationService.get_or_create_one_to_one` now serializes creation with a re-check under `_one_to_one_create_lock` (single-process deployment target; multi-process would need a DB-level lock — documented). New backend regression: `test_single_thread_per_pair_under_concurrent_creation` (3 barrier-synchronized threads across both directions) |
+| 7b: peers stay "online" after the app is swiped away | Done | `ws.py` broadcasts `presence.offline` against a **freshly re-read** peer set in both disconnect handlers, and `presence.query` re-reads peers per query. New backend regression: `test_offline_and_online_reach_peer_of_later_conversation` |
+| 7c: backgrounded app keeps the socket (and presence) alive | Done | New `core/lifecycle/app_lifecycle_provider.dart` (app-wide lifecycle phase); `MessageNotifier` closes the WebSocket on `paused`/`hidden` (server broadcasts offline) and reconnects on `resumed`. 2 new provider tests |
+| 7d: peer's first message invisible until manual refresh | Done | `MessageNotifier` admits an unknown conversation on `message.created` by fetching the server list and inserting a server-authoritative row via the new `ConversationListNotifier.upsertSummary`. New tests: unknown-conversation admission (message provider) + upsert insert/replace (conversation provider) |
+| 7e: DB cleanup of observed duplicates | Done | Script soft-hid 5 zero-message duplicate threads for both participants (`is_deleted=1`), keeping the conversation holding actual history; re-check shows **0 duplicated active 1-to-1 pairs** of 810 |
+
+**Design notes:**
+- The unread count for an admitted new conversation comes from the server snapshot (which already counted the message), so no double-increment occurs; `applyMessageToSummary` is only used for conversations already present in the list.
+- No API contract changes; no auth/OTP/db-schema changes. The duplicate cleanup touched only zero-message threads — message history was never modified.
+
 ### Known limitations / not claimed
-- **Real-device WebRTC/TURN and FCM delivery were not exercised** in this pass; no verified device/credential run was performed.
-- **Manual UI walkthrough on a running app was not performed for every screen.** Validation for these screens is limited to `flutter analyze` (clean), a successful `flutter build web`, and the widget/unit suites (89 frontend tests).
+- **Real-device WebRTC/TURN and FCM delivery were not exercised** in this pass; no verified device/credential run was performed. The call-quality tuning (constraints, bitrates, ICE pool) is validated by static analysis and build only.
+- **Manual UI walkthrough on a running app was not performed for every screen.** Validation for these screens is limited to `flutter analyze` (clean), a successful `flutter build web`, and the widget/unit suites (100 frontend tests).
 - Pre-existing backend Ruff findings (6) unrelated to this change set remain (broad exception handling and nested `with` statements).
-- Changes remain **uncommitted**; nothing was pushed.
+- The UX-1…UX-4 work was committed locally (`b405b6b`); the UX-5 and UX-6 batches remain **uncommitted** and nothing was pushed.
+- The new `CallHistoryScreen` is validated by static analysis and build only; it has no dedicated widget test, and the call-log data path (names resolved from conversation summaries, call-back from a history row) has not been exercised against a live two-client backend.
+- UX-7 fixes require the running backend to be **restarted** to take effect (the in-memory process predates the changes); live two-device re-test pending user run.
+- The concurrent-create guard is process-local (single uvicorn worker today); a multi-worker deployment would need a database-level lock.
 
 ### Test totals at time of writing
-- Backend: `104 passed` (`pytest -q`).
-- Frontend: `flutter analyze` — no issues; `flutter test --no-pub` — `89 passed`.
+- Backend: `110 passed` (`pytest -q`) — adds the concurrent-create and presence-across-late-conversation regressions.
+- Frontend: `flutter analyze` — no issues; `flutter test` — `112 passed`; `flutter build web --no-wasm-dry-run` — success.
 
 ---
 

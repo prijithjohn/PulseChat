@@ -1,0 +1,20 @@
+stateDiagram-v2
+  [*] --> PendingLocal: User submits message
+  PendingLocal --> PersistedSent: POST /messages succeeds
+  PendingLocal --> PendingLocal: Network failure, queued in Drift outbox
+  PendingLocal --> FailedLocal: Validation or authorization failure
+  PersistedSent --> Delivered: Recipient online at send time or /deliver acknowledged
+  PersistedSent --> Read: Recipient marks read first
+  Delivered --> Read: POST /messages/read
+  PersistedSent --> Deleted: Sender DELETE /messages/{id}
+  Delivered --> Deleted: Sender DELETE /messages/{id}
+  Read --> Deleted: Sender DELETE /messages/{id}
+  Deleted --> [*]
+  FailedLocal --> [*]
+
+  note right of PersistedSent
+    Server status is sent, delivered or read.
+    Sequence is monotonic per conversation.
+    WebSocket events are at-least-once hints;
+    clients reconcile by sequence via REST.
+  end note

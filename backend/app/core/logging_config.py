@@ -81,7 +81,9 @@ def configure_logging() -> None:
     sys.excepthook = _excepthook
 
     logging.getLogger(__name__).info(
-        "Logging configured (environment=%s, log_file=%s)", settings.ENVIRONMENT, LOG_FILE
+        "Logging configured (environment=%s, log_file=%s)",
+        settings.ENVIRONMENT,
+        LOG_FILE,
     )
 
 

@@ -2,6 +2,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -83,6 +84,15 @@ class ConversationParticipant(Base):
     )
     unread_count = Column(
         Integer,
+        default=0,
+        nullable=False,
+    )
+    # Per-user "clear chat" watermark. Messages at or below this server
+    # sequence are hidden from this participant only; the other participant's
+    # copy and the shared message rows are untouched. 0 means nothing has
+    # been cleared.
+    cleared_sequence = Column(
+        BigInteger,
         default=0,
         nullable=False,
     )

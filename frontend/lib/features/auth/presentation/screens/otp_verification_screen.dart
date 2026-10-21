@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/theme/app_theme.dart';
 import '../providers/auth_provider.dart';
 
 class OtpVerificationScreen extends ConsumerStatefulWidget {
@@ -166,6 +165,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
       _isResending = true;
       _errorMessage = null;
     });
+    final colorScheme = Theme.of(context).colorScheme;
 
     try {
       final response = await ref
@@ -190,9 +190,12 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
           ),
         );
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('New authorization code sent to your email.'),
-            backgroundColor: AppColors.primary,
+          SnackBar(
+            content: Text(
+              'New authorization code sent to your email.',
+              style: TextStyle(color: colorScheme.onPrimary),
+            ),
+            backgroundColor: colorScheme.primary,
           ),
         );
       } else {
@@ -215,6 +218,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
   @override
   Widget build(BuildContext context) {
     final authState = ref.watch(authNotifierProvider);
+    final colorScheme = Theme.of(context).colorScheme;
     final isBusy = authState.isLoading || _isVerifying || _isResending;
     final errorMessage = _errorMessage ?? authState.errorMessage;
 
@@ -229,7 +233,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
         title: Text(
           'STEP 3 OF 3',
           style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            color: AppColors.secondary,
+            color: colorScheme.secondary,
             fontWeight: FontWeight.bold,
             letterSpacing: 1.2,
           ),
@@ -246,12 +250,12 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: AppColors.surfaceContainerHighest,
+                  color: colorScheme.surfaceContainerHighest,
                   borderRadius: BorderRadius.circular(16),
                 ),
-                child: const Icon(
+                child: Icon(
                   Icons.mark_email_read_outlined,
-                  color: AppColors.secondary,
+                  color: colorScheme.secondary,
                   size: 26,
                 ),
               ),
@@ -266,7 +270,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     ? 'Enter the 6-digit code we sent to the email linked to:'
                     : 'Enter the 6-digit code sent to:',
                 style: Theme.of(context).textTheme.bodyMedium
-                    ?.copyWith(color: AppColors.onSurfaceVariant),
+                    ?.copyWith(color: colorScheme.onSurfaceVariant),
               ),
               const SizedBox(height: 6),
               ConstrainedBox(
@@ -279,7 +283,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: AppColors.surfaceContainer,
+                    color: colorScheme.surfaceContainer,
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
@@ -287,7 +291,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                     softWrap: true,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.labelMedium?.copyWith(
-                      color: AppColors.primary,
+                      color: colorScheme.primary,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -325,15 +329,9 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                             textAlign: TextAlign.center,
                             maxLength: 1,
                             style: Theme.of(context).textTheme.headlineMedium,
-                            decoration: InputDecoration(
+                            decoration: const InputDecoration(
                               counterText: '',
-                              filled: true,
-                              fillColor: AppColors.surfaceContainerLowest,
                               contentPadding: EdgeInsets.zero,
-                              border: OutlineInputBorder(
-                                borderRadius: BorderRadius.circular(12),
-                                borderSide: BorderSide.none,
-                              ),
                             ),
                             onChanged: (value) {
                               setState(() => _errorMessage = null);
@@ -356,7 +354,7 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                   errorMessage,
                   key: const Key('otp_error_message'),
                   style: Theme.of(context).textTheme.bodySmall
-                      ?.copyWith(color: AppColors.error),
+                      ?.copyWith(color: colorScheme.error),
                 ),
               ],
               const SizedBox(height: 28),
@@ -369,10 +367,10 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                       spacing: 4,
                       runSpacing: 4,
                       children: [
-                        const Icon(
+                        Icon(
                           Icons.timer_outlined,
                           size: 16,
-                          color: AppColors.onSurfaceVariant,
+                          color: colorScheme.onSurfaceVariant,
                         ),
                         const SizedBox(width: 4),
                         Text(
@@ -382,8 +380,8 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
                                 color: _cooldownSeconds > 0
-                                    ? AppColors.secondary
-                                    : AppColors.onSurfaceVariant,
+                                    ? colorScheme.secondary
+                                    : colorScheme.onSurfaceVariant,
                                 fontWeight: _cooldownSeconds > 0
                                     ? FontWeight.bold
                                     : FontWeight.normal,
@@ -417,12 +415,12 @@ class _OtpVerificationScreenState extends ConsumerState<OtpVerificationScreen> {
                 key: const Key('otp_verify_btn'),
                 onPressed: isBusy ? null : _verifyOtp,
                 child: _isVerifying
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          color: Colors.white,
+                          color: colorScheme.onSecondary,
                         ),
                       )
                     : const Row(

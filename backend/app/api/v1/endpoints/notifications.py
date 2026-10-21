@@ -25,14 +25,14 @@ def register_device(
     db: Annotated[DbSession, Depends(get_db)],
 ) -> PushDeviceRegistrationResponse:
     user, session_id = user_and_session
-    device = PushNotificationService.register_device(
+    device_id = PushNotificationService.register_device(
         db,
         user_id=user.id,
         session_id=session_id,
         token=registration.token.get_secret_value(),
         platform=registration.platform,
     )
-    return PushDeviceRegistrationResponse(device_id=device.id)
+    return PushDeviceRegistrationResponse(device_id=device_id)
 
 
 @router.delete("/devices", response_model=PushDeviceUnregistrationResponse)

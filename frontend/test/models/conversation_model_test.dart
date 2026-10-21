@@ -104,5 +104,73 @@ void main() {
       expect(detail.participants[1].name, 'Bob');
       expect(detail.participants[1].isActive, isFalse);
     });
+    test('ConversationSummary parses last message preview and presence', () {
+      final now = DateTime.now();
+      final json = {
+        'id': 'conv-999',
+        'participant': {
+          'id': 'user-42',
+          'name': 'Priya',
+          'phone': '+15550001111',
+          'bio': null,
+          'avatar_url': null,
+          'is_active': true,
+          'is_blocked': false,
+          'is_online': true,
+          'in_call': true,
+        },
+        'unread_count': 2,
+        'is_pinned': false,
+        'is_archived': false,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+        'last_activity_at': now.toIso8601String(),
+        'last_message': {
+          'id': 'msg-1',
+          'sender_id': 'user-42',
+          'body': 'See you at 5',
+          'status': 'delivered',
+          'created_at': now.toIso8601String(),
+          'is_deleted': false,
+        },
+      };
+
+      final summary = ConversationSummary.fromJson(json);
+
+      expect(summary.participant.isOnline, isTrue);
+      expect(summary.participant.inCall, isTrue);
+      expect(summary.lastMessage, isNotNull);
+      expect(summary.lastMessage!.body, 'See you at 5');
+      expect(summary.lastMessage!.senderId, 'user-42');
+      expect(summary.lastMessage!.status, 'delivered');
+      expect(summary.lastMessage!.isDeleted, isFalse);
+    });
+
+    test('ConversationSummary tolerates an absent last message', () {
+      final now = DateTime.now();
+      final json = {
+        'id': 'conv-1000',
+        'participant': {
+          'id': 'user-7',
+          'name': 'Sam',
+          'phone': '+15550002222',
+          'bio': null,
+          'avatar_url': null,
+          'is_active': true,
+          'is_blocked': false,
+        },
+        'unread_count': 0,
+        'is_pinned': false,
+        'is_archived': false,
+        'created_at': now.toIso8601String(),
+        'updated_at': now.toIso8601String(),
+        'last_activity_at': now.toIso8601String(),
+      };
+
+      final summary = ConversationSummary.fromJson(json);
+      expect(summary.lastMessage, isNull);
+      expect(summary.participant.isOnline, isFalse);
+      expect(summary.participant.inCall, isFalse);
+    });
   });
 }

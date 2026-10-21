@@ -1,0 +1,22 @@
+flowchart TD
+  A["Message persisted and committed"] --> B["Background task dispatch"]
+  B --> C{"FCM sender configured?"}
+  C -- "no" --> D["Log dispatch_skipped<br/>message unaffected"]
+  C -- "yes" --> E["Load recipient active sessions"]
+  E --> F["Decrypt device token<br/>with Fernet key"]
+  F --> G["Claim dispatch per message/session<br/>in-process guard"]
+  G --> H{"Already claimed?"}
+  H -- "yes" --> I["Skip duplicate dispatch"]
+  H -- "no" --> J["Send FCM data notification"]
+  J --> K{"Provider result"}
+  K -- "success" --> L["Log dispatched metadata only"]
+  K -- "unregistered / invalid" --> M["Clear token hash, ciphertext<br/>and active flag on session"]
+  K -- "transient error" --> N["Log failure category<br/>no retry queue"]
+  J --> O["Device receives push"]
+  O --> P{"App state"}
+  P -- "foreground" --> Q["In-app refresh and optional local alert"]
+  P -- "background" --> R["System notification tray"]
+  P -- "terminated" --> S["Initial message on launch"]
+  Q --> T["Open conversation"]
+  R --> T
+  S --> T

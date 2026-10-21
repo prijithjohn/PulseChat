@@ -4,6 +4,7 @@ from app.api.v1.endpoints import (
     auth,
     calls,
     conversations,
+    favourites,
     logs,
     messages,
     notifications,
@@ -17,6 +18,7 @@ api_router.include_router(users.router, prefix="/users", tags=["Users & Accounts
 api_router.include_router(
     conversations.router, prefix="/conversations", tags=["Conversations"]
 )
+api_router.include_router(favourites.router, prefix="/favourites", tags=["Favourites"])
 api_router.include_router(logs.router, prefix="/logs", tags=["Client Logs"])
 api_router.include_router(
     messages.router,

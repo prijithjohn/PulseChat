@@ -1,0 +1,33 @@
+sequenceDiagram
+  autonumber
+  participant A as Caller app
+  participant S as FastAPI signaling
+  participant B as Callee app
+  participant T as STUN / TURN
+  participant DB as SQL Server
+
+  A->>S: call.initiate (call_id, conversation_id, target_user_id, is_video)
+  S->>DB: Validate participants, block status, peer active
+  S->>DB: Insert call_records row
+  S-->>B: call.initiated (call_id, state_version, is_video)
+  S-->>A: call.ringing
+  B->>S: call.accept
+  S-->>A: call.accepted
+  A->>S: call.offer (SDP)
+  S-->>B: call.offer (SDP)
+  B->>S: call.answer (SDP)
+  S-->>A: call.answer (SDP)
+  A->>S: call.ice_candidate
+  S-->>B: call.ice_candidate
+  B->>S: call.ice_candidate
+  S-->>A: call.ice_candidate
+  A->>B: WebRTC media over SRTP (bidirectional)
+  A->>T: ICE connectivity checks / relay if needed
+  B->>T: ICE connectivity checks / relay if needed
+  A->>S: call.media_connected
+  B->>S: call.media_connected
+  S->>DB: Persist connected_at and state_version
+  A->>S: call.end
+  S->>DB: Persist ended_at, status, end_reason
+  S-->>A: call.ended
+  S-->>B: call.ended
