@@ -93,7 +93,7 @@ class TestSlidingWindowRateLimiter:
 def _login(phone: str):
     return client.post(
         "/api/v1/auth/login",
-        json={"phone": phone, "password": "any-password-1"},
+        json={"phone": phone, "password": "test-only-placeholder-not-a-real-password"},
     )
 
 
@@ -105,7 +105,7 @@ def test_login_rate_limited_after_threshold(limits_enabled):
     assert status_codes[10] == 429
     blocked = client.post(
         "/api/v1/auth/login",
-        json={"phone": _random_phone(), "password": "any-password-1"},
+        json={"phone": _random_phone(), "password": "test-only-placeholder-not-a-real-password"},
     )
     assert blocked.status_code == 429
     assert int(blocked.headers["Retry-After"]) >= 1
